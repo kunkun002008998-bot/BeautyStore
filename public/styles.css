@@ -1,0 +1,1631 @@
+
+/* =====================================================
+   1. GLOBAL - CẤU HÌNH CHUNG
+===================================================== */
+
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    --ink: #111111;
+    --muted: #777777;
+    --line: #e9e7e4;
+    --pink: #f3e8e6;
+    --accent: #b98d83;
+    --cream: #f4eeeb;
+    --light: #faf8f6;
+    --white: #ffffff;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    color: var(--ink);
+    font-family: "DM Sans", Arial, sans-serif;
+    background: var(--white);
+    overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+img {
+    max-width: 100%;
+}
+
+a {
+    color: inherit;
+}
+
+
+/* =====================================================
+   2. ANNOUNCEMENT
+===================================================== */
+
+.announcement {
+    background: var(--ink);
+    color: var(--white);
+    text-align: center;
+    padding: 9px;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+}
+
+
+/* =====================================================
+   3. HEADER
+===================================================== */
+
+.header {
+    height: 78px;
+    border-bottom: 1px solid var(--line);
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 0 5%;
+    gap: 25px;
+
+    position: sticky;
+    top: 0;
+
+    background: var(--white);
+    z-index: 10;
+}
+
+.logo {
+    font-weight: 700;
+    letter-spacing: 2px;
+    font-size: 19px;
+    text-decoration: none;
+    color: var(--ink);
+    white-space: nowrap;
+}
+
+.logo span {
+    display: block;
+    font-size: 9px;
+    letter-spacing: 5px;
+    text-align: center;
+    margin-top: 2px;
+}
+
+.header nav {
+    display: flex;
+    align-items: center;
+    gap: 30px;
+}
+
+.header nav a,
+.head-actions button {
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 12px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.header nav a {
+    transition: color .2s;
+}
+
+.header nav a:hover {
+    color: var(--accent);
+}
+
+.head-actions {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+}
+
+.head-actions button {
+    font-weight: 600;
+}
+
+.head-actions button:hover {
+    color: var(--accent);
+}
+
+.head-actions b {
+    background: var(--ink);
+    color: var(--white);
+    border-radius: 50%;
+    padding: 3px 6px;
+}
+
+
+/* =====================================================
+   4. SEARCH BAR
+===================================================== */
+
+.searchbar {
+    padding: 15px 5%;
+    display: flex;
+    gap: 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--white);
+}
+
+input,
+select,
+textarea {
+    font: inherit;
+    border: 1px solid #dddddd;
+    padding: 13px 14px;
+    background: var(--white);
+    min-width: 0;
+    outline: none;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    border-color: var(--accent);
+}
+
+.searchbar input {
+    flex: 1;
+}
+
+.searchbar button {
+    background: var(--ink);
+    color: var(--white);
+    border: 0;
+    padding: 0 22px;
+    transition: background .2s;
+}
+
+.searchbar button:hover {
+    background: var(--accent);
+}
+
+.hidden {
+    display: none !important;
+}
+
+
+/* =====================================================
+   5. HERO - BANNER TRANG CHỦ
+===================================================== */
+
+.hero {
+    display: grid;
+    grid-template-columns: 43% 57%;
+    min-height: 510px;
+    background: var(--cream);
+}
+
+.hero-copy {
+    padding: 90px 8% 70px 13%;
+    align-self: center;
+}
+
+.eyebrow {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: #92766e;
+    font-weight: 700;
+}
+
+.hero h1,
+.editorial h2 {
+    font: 500 clamp(44px, 6vw, 76px)/1.05 "Playfair Display", serif;
+    margin: 18px 0;
+}
+
+.hero h1 em,
+.editorial h2 em {
+    font-weight: 500;
+}
+
+.hero-copy > p:not(.eyebrow) {
+    color: #666666;
+    max-width: 330px;
+    line-height: 1.8;
+    font-size: 13px;
+    margin-bottom: 28px;
+}
+
+.hero-image {
+    min-width: 0;
+}
+
+.hero-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 510px;
+    object-fit: cover;
+}
+
+
+/* =====================================================
+   6. BUTTONS
+===================================================== */
+
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 15px 24px;
+
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+
+    text-decoration: none;
+    border: 1px solid var(--ink);
+
+    cursor: pointer;
+    transition: all .2s;
+}
+
+.dark {
+    background: var(--ink);
+    color: var(--white);
+}
+
+.dark:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.outline {
+    background: var(--white);
+    color: var(--ink);
+    margin: 35px auto;
+    display: flex;
+}
+
+.outline:hover {
+    background: var(--ink);
+    color: var(--white);
+}
+
+.full {
+    width: 100%;
+}
+
+button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+
+/* =====================================================
+   7. BENEFITS
+===================================================== */
+
+.benefits {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+
+    padding: 22px 4%;
+
+    border-bottom: 1px solid var(--line);
+
+    font-size: 11px;
+    color: #555555;
+    gap: 10px;
+}
+
+
+/* =====================================================
+   8. EDITORIAL
+===================================================== */
+
+.editorial {
+    margin: 90px auto;
+    max-width: 1180px;
+
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+
+    gap: 9%;
+    padding: 0 30px;
+}
+
+.editorial > div {
+    padding-left: 12%;
+}
+
+.editorial h2 {
+    font-size: 58px;
+}
+
+.editorial p:not(.eyebrow) {
+    color: #777777;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.editorial img {
+    display: block;
+    width: 100%;
+    height: 390px;
+    object-fit: cover;
+}
+
+.text-link {
+    display: inline-block;
+    margin-top: 15px;
+
+    color: var(--ink);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.text-link:hover {
+    color: var(--accent);
+}
+
+
+/* =====================================================
+   9. BRAND STRIP
+===================================================== */
+
+.brand-strip {
+    text-align: center;
+    background: var(--light);
+    padding: 45px 5%;
+}
+
+.brand-list {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    gap: 45px;
+    flex-wrap: wrap;
+
+    margin-top: 25px;
+
+    font: 20px "Playfair Display", serif;
+}
+
+.brand-list span {
+    transition: color .2s;
+}
+
+.brand-list span:hover {
+    color: var(--accent);
+}
+
+
+/* =====================================================
+   10. PRODUCTS SECTION
+===================================================== */
+
+.products-section {
+    max-width: 1250px;
+    margin: 75px auto;
+    padding: 0 25px;
+    text-align: center;
+}
+
+.section-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    text-align: left;
+    gap: 15px;
+}
+
+.section-heading h2 {
+    font: 40px "Playfair Display", serif;
+    margin: 8px 0 25px;
+}
+
+.section-heading span {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+
+/* =====================================================
+   11. PRODUCT FILTERS
+===================================================== */
+
+.filters {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 25px;
+}
+
+.filters input,
+.filters select {
+    width: 100%;
+    font-size: 12px;
+}
+
+
+/* =====================================================
+   12. PRODUCT GRID
+===================================================== */
+
+.product-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 35px 18px;
+    text-align: left;
+}
+
+.product-card {
+    cursor: pointer;
+    position: relative;
+    min-width: 0;
+}
+
+.product-image {
+    background: #f5f2ef;
+    aspect-ratio: .82;
+    overflow: hidden;
+    position: relative;
+}
+
+.product-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+
+    object-fit: cover;
+    mix-blend-mode: multiply;
+
+    transition: transform .4s;
+}
+
+.product-card:hover .product-image img {
+    transform: scale(1.04);
+}
+
+.product-card .tag {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+
+    background: var(--white);
+    padding: 6px 8px;
+
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+.product-card h3 {
+    font-size: 12px;
+    font-weight: 600;
+    margin: 12px 0 4px;
+    line-height: 1.5;
+}
+
+.product-card .brand {
+    font-size: 10px;
+    color: var(--muted);
+}
+
+.price {
+    font-size: 12px;
+    font-weight: 700;
+    margin-top: 10px;
+}
+
+.add-quick {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+
+    padding: 12px;
+
+    background: var(--white);
+    border: 0;
+
+    font-size: 10px;
+    font-weight: 700;
+
+    opacity: 0;
+    cursor: pointer;
+
+    transition: all .2s;
+}
+
+.product-card:hover .add-quick {
+    opacity: 1;
+}
+
+.loading {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 60px;
+    color: var(--muted);
+}
+
+
+/* =====================================================
+   13. FOOTER
+===================================================== */
+
+footer {
+    background: var(--ink);
+    color: var(--white);
+    text-align: center;
+    padding: 55px 20px;
+    margin-top: 70px;
+}
+
+footer .footer-logo {
+    letter-spacing: 3px;
+    font-weight: 700;
+}
+
+footer p {
+    font: italic 22px "Playfair Display", serif;
+    color: #cccccc;
+}
+
+footer small {
+    font-size: 10px;
+    color: #888888;
+}
+
+
+/* =====================================================
+   14. OVERLAY
+===================================================== */
+
+.overlay {
+    display: none;
+
+    position: fixed;
+    inset: 0;
+
+    background: #0006;
+    z-index: 20;
+}
+
+.overlay.show {
+    display: block;
+}
+
+
+/* =====================================================
+   15. CART DRAWER
+===================================================== */
+
+.drawer {
+    position: fixed;
+
+    right: -450px;
+    top: 0;
+
+    width: min(430px, 100%);
+    height: 100vh;
+    height: 100dvh;
+
+    background: var(--white);
+    z-index: 22;
+
+    padding: 25px;
+
+    transition: right .3s;
+
+    display: flex;
+    flex-direction: column;
+}
+
+.drawer.open {
+    right: 0;
+}
+
+.drawer-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 12px;
+}
+
+.close {
+    background: none;
+    border: 0;
+    font-size: 27px;
+    cursor: pointer;
+}
+
+.cart-bottom {
+    margin-top: auto;
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+}
+
+.total {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 18px;
+}
+
+.cart-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+
+    padding: 15px 0;
+
+    border-bottom: 1px solid var(--line);
+}
+
+.cart-line img {
+    width: 65px;
+    height: 75px;
+
+    object-fit: cover;
+    background: #f5f2ef;
+}
+
+.cart-line div {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+}
+
+.cart-line button {
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+
+/* =====================================================
+   16. MODAL
+===================================================== */
+
+.modal {
+    display: none;
+
+    position: fixed;
+
+    z-index: 25;
+    top: 50%;
+    left: 50%;
+
+    transform: translate(-50%, -50%);
+
+    background: var(--white);
+
+    padding: 35px;
+
+    width: min(760px, 92vw);
+
+    max-height: 90vh;
+    max-height: 90dvh;
+
+    overflow: auto;
+}
+
+.modal.show {
+    display: block;
+}
+
+.modal.small {
+    width: min(420px, 92vw);
+}
+
+.modal form {
+    display: grid;
+    gap: 12px;
+}
+
+.modal h2 {
+    font: 30px "Playfair Display", serif;
+}
+
+.muted {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.modal a {
+    color: var(--ink);
+}
+
+.detail {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 30px;
+}
+
+.detail img {
+    width: 100%;
+    background: #f5f2ef;
+    object-fit: cover;
+}
+
+.detail h2 {
+    font: 34px "Playfair Display", serif;
+}
+
+
+/* =====================================================
+   17. BEAUTY AI - CHAT BUTTON
+===================================================== */
+
+.ai-fab {
+    position: fixed;
+
+    right: 24px;
+    bottom: 24px;
+
+    z-index: 15;
+
+    border: 0;
+
+    background: var(--ink);
+    color: var(--white);
+
+    border-radius: 30px;
+
+    padding: 15px 20px;
+
+    cursor: pointer;
+
+    box-shadow: 0 5px 25px #0002;
+
+    transition: background .2s;
+}
+
+.ai-fab:hover {
+    background: var(--accent);
+}
+
+
+/* =====================================================
+   18. BEAUTY AI - CHAT PANEL
+===================================================== */
+
+.ai-panel {
+    position: fixed;
+
+    right: 20px;
+    bottom: 85px;
+
+    width: min(360px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+
+    height: 480px;
+    max-height: min(650px, calc(100dvh - 110px));
+
+    background: var(--white);
+
+    z-index: 30;
+
+    box-shadow: 0 10px 40px #0003;
+
+    display: none;
+    flex-direction: column;
+
+    overflow: hidden;
+
+    border: 1px solid var(--line);
+    border-radius: 5px;
+}
+
+.ai-panel.open {
+    display: flex;
+}
+
+
+/* =====================================================
+   19. BEAUTY AI - HEADER
+===================================================== */
+
+.ai-head {
+    flex-shrink: 0;
+
+    padding: 17px;
+
+    background: var(--ink);
+    color: var(--white);
+
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    gap: 10px;
+}
+
+.ai-head small {
+    display: block;
+
+    color: #bbbbbb;
+
+    font-size: 10px;
+    margin-top: 3px;
+}
+
+.ai-head button {
+    background: none;
+    border: 0;
+
+    color: var(--white);
+
+    font-size: 22px;
+    cursor: pointer;
+
+    flex-shrink: 0;
+}
+
+
+/* =====================================================
+   20. BEAUTY AI - CHAT MESSAGES
+===================================================== */
+
+.chat-messages {
+    padding: 15px;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+
+    background: #faf9f8;
+
+    scrollbar-width: thin;
+    scrollbar-color: #cccccc transparent;
+}
+
+.chat-messages::-webkit-scrollbar {
+    width: 5px;
+}
+
+.chat-messages::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.chat-messages::-webkit-scrollbar-thumb {
+    background: #cccccc;
+    border-radius: 10px;
+}
+
+
+/* Tin nhắn chung */
+
+.bubble {
+    display: block;
+
+    width: fit-content;
+    max-width: 90%;
+
+    min-width: 0;
+
+    padding: 11px 13px;
+
+    background: var(--white);
+    border: 1px solid var(--line);
+
+    font-size: 12px;
+    line-height: 1.6;
+
+    margin-bottom: 10px;
+
+    white-space: pre-wrap;
+
+    overflow-wrap: anywhere;
+    word-break: break-word;
+
+    border-radius: 5px;
+}
+
+
+/* Tin nhắn người dùng */
+
+.bubble.user {
+    margin-left: auto;
+
+    background: #eee8e5;
+}
+
+
+/* Tin nhắn AI */
+
+.bubble.bot {
+    margin-right: auto;
+}
+
+
+/* =====================================================
+   21. BEAUTY AI - CHAT INPUT
+===================================================== */
+
+.ai-panel form {
+    display: flex;
+    align-items: center;
+
+    flex-shrink: 0;
+
+    padding: 10px;
+
+    border-top: 1px solid var(--line);
+
+    background: var(--white);
+
+    gap: 5px;
+}
+
+.ai-panel input {
+    flex: 1;
+
+    width: 0;
+    min-width: 0;
+
+    border: 0;
+    outline: none;
+
+    padding: 12px;
+
+    font-size: 12px;
+}
+
+.ai-panel input:focus {
+    border: 0;
+}
+
+.ai-panel form button {
+    flex-shrink: 0;
+
+    border: 0;
+
+    background: var(--ink);
+    color: var(--white);
+
+    padding: 12px 15px;
+
+    font-size: 11px;
+
+    cursor: pointer;
+
+    transition: background .2s;
+}
+
+.ai-panel form button:hover {
+    background: var(--accent);
+}
+
+
+/* =====================================================
+   22. BEAUTY AI - RECOMMENDATION CONTAINER
+===================================================== */
+
+.ai-recommendations {
+    display: block;
+
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+
+    margin: 10px 0 14px;
+    padding: 10px;
+
+    background: var(--white);
+
+    border: 1px solid var(--line);
+    border-radius: 6px;
+
+    box-sizing: border-box;
+
+    overflow: hidden;
+}
+
+
+/* Tiêu đề danh sách */
+
+.ai-recommendations-title {
+    margin: 0 0 8px;
+
+    padding-bottom: 8px;
+
+    border-bottom: 1px solid #eeeeee;
+
+    font-size: 10px;
+    font-weight: 700;
+
+    letter-spacing: .8px;
+
+    color: #222222;
+}
+
+
+/* =====================================================
+   23. BEAUTY AI - PRODUCT CARD
+===================================================== */
+
+.ai-recommendation-card {
+    display: grid;
+
+    grid-template-columns: 65px minmax(0, 1fr);
+
+    align-items: start;
+
+    gap: 10px;
+
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+
+    padding: 10px 0;
+
+    border-bottom: 1px solid #eeeeee;
+
+    box-sizing: border-box;
+}
+
+.ai-recommendation-card:last-child {
+    border-bottom: none;
+}
+
+
+/* Hình ảnh sản phẩm */
+
+.ai-recommendation-image {
+    display: block;
+
+    width: 65px;
+    height: 80px;
+
+    max-width: 65px;
+
+    object-fit: cover;
+
+    flex-shrink: 0;
+
+    background: #f5f2ef;
+
+    border-radius: 4px;
+}
+
+
+/* Phần thông tin sản phẩm */
+
+.ai-recommendation-info {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+
+    overflow: hidden;
+
+    box-sizing: border-box;
+}
+
+
+/* Thương hiệu */
+
+.ai-recommendation-brand {
+    margin: 0 0 4px;
+
+    color: #98796f;
+
+    font-size: 9px;
+    letter-spacing: .7px;
+
+    text-transform: uppercase;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* Tên sản phẩm */
+
+.ai-recommendation-name {
+    margin: 0;
+
+    color: #222222;
+
+    font-size: 11px;
+    font-weight: 700;
+
+    line-height: 1.45;
+
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+
+/* Giá sản phẩm */
+
+.ai-recommendation-price {
+    margin-top: 5px;
+
+    color: #a4776d;
+
+    font-size: 12px;
+    font-weight: 700;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* Lý do AI đề xuất */
+
+.ai-recommendation-reason {
+    margin: 6px 0;
+
+    color: #777777;
+
+    font-size: 10px;
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+
+/* =====================================================
+   24. BEAUTY AI - PRODUCT BUTTONS
+===================================================== */
+
+.ai-recommendation-actions {
+    display: flex;
+
+    flex-wrap: wrap;
+
+    gap: 5px;
+
+    width: 100%;
+    min-width: 0;
+
+    margin-top: 7px;
+}
+
+.ai-recommendation-actions button {
+    min-width: 0;
+    max-width: 100%;
+
+    padding: 7px 8px;
+
+    border: 1px solid #222222;
+    border-radius: 3px;
+
+    font-size: 8px;
+    font-weight: 700;
+    line-height: 1.3;
+
+    cursor: pointer;
+
+    white-space: normal;
+    overflow-wrap: anywhere;
+
+    transition: all .2s;
+}
+
+
+/* Nút xem chi tiết */
+
+.ai-detail-btn {
+    background: var(--white);
+    color: #222222;
+}
+
+.ai-detail-btn:hover {
+    background: #f3f0ed;
+}
+
+
+/* Nút thêm vào túi */
+
+.ai-add-btn {
+    background: #222222;
+    color: var(--white);
+}
+
+.ai-add-btn:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.ai-add-btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+
+/* =====================================================
+   25. TOAST NOTIFICATION
+===================================================== */
+
+.toast {
+    position: fixed;
+
+    bottom: 25px;
+    left: 50%;
+
+    transform: translateX(-50%);
+
+    background: var(--ink);
+    color: var(--white);
+
+    padding: 12px 18px;
+
+    font-size: 12px;
+
+    z-index: 50;
+
+    display: none;
+
+    max-width: calc(100vw - 30px);
+    text-align: center;
+}
+
+.toast.show {
+    display: block;
+}
+
+
+/* =====================================================
+   26. RESPONSIVE - TABLET
+===================================================== */
+
+@media (max-width: 800px) {
+
+    /* Header */
+
+    .header {
+        padding: 0 4%;
+        height: 65px;
+    }
+
+    .header nav {
+        display: none;
+    }
+
+    .head-actions {
+        gap: 9px;
+    }
+
+    .head-actions button {
+        font-size: 10px;
+    }
+
+
+    /* Hero */
+
+    .hero {
+        grid-template-columns: 1fr;
+    }
+
+    .hero-copy {
+        padding: 55px 8%;
+    }
+
+    .hero-image img {
+        min-height: 280px;
+        max-height: 330px;
+    }
+
+
+    /* Benefits */
+
+    .benefits {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+
+    /* Editorial */
+
+    .editorial {
+        grid-template-columns: 1fr;
+        margin: 55px auto;
+        gap: 25px;
+    }
+
+    .editorial > div {
+        padding: 0;
+    }
+
+    .editorial img {
+        height: 280px;
+    }
+
+
+    /* Filters */
+
+    .filters {
+        grid-template-columns: 1fr 1fr;
+    }
+
+
+    /* Products */
+
+    .product-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 25px 12px;
+    }
+
+    .products-section {
+        padding: 0 14px;
+    }
+
+    .section-heading h2 {
+        font-size: 32px;
+    }
+
+
+    /* Brands */
+
+    .brand-list {
+        gap: 20px;
+    }
+
+
+    /* Product detail */
+
+    .detail {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+/* =====================================================
+   27. RESPONSIVE - MOBILE
+===================================================== */
+
+@media (max-width: 480px) {
+
+    /* Header */
+
+    .header {
+        height: 60px;
+        padding: 0 14px;
+        gap: 8px;
+    }
+
+    .logo {
+        font-size: 16px;
+    }
+
+    .logo span {
+        font-size: 8px;
+        letter-spacing: 4px;
+    }
+
+    .head-actions {
+        gap: 7px;
+    }
+
+    .head-actions button {
+        font-size: 9px;
+    }
+
+
+    /* Search */
+
+    .searchbar {
+        padding: 12px 14px;
+    }
+
+    .searchbar button {
+        padding: 0 14px;
+    }
+
+
+    /* Hero */
+
+    .hero-copy {
+        padding: 40px 7%;
+    }
+
+    .hero h1 {
+        font-size: 44px;
+    }
+
+
+    /* Editorial */
+
+    .editorial {
+        padding: 0 18px;
+    }
+
+    .editorial h2 {
+        font-size: 42px;
+    }
+
+
+    /* Products */
+
+    .products-section {
+        margin: 50px auto;
+        padding: 0 12px;
+    }
+
+    .section-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .section-heading h2 {
+        font-size: 30px;
+        margin-bottom: 12px;
+    }
+
+    .filters {
+        gap: 7px;
+    }
+
+    .filters input,
+    .filters select {
+        padding: 11px 9px;
+        font-size: 11px;
+    }
+
+    .product-grid {
+        gap: 22px 10px;
+    }
+
+    .product-card h3 {
+        font-size: 11px;
+    }
+
+    .add-quick {
+        opacity: 1;
+        padding: 9px 5px;
+        font-size: 9px;
+    }
+
+
+    /* Modal */
+
+    .modal {
+        padding: 20px;
+        width: 94vw;
+    }
+
+    .modal h2 {
+        font-size: 25px;
+    }
+
+
+    /* Cart */
+
+    .drawer {
+        padding: 18px;
+    }
+
+
+    /* Beauty AI */
+
+    .ai-fab {
+        right: 15px;
+        bottom: 15px;
+        padding: 12px 17px;
+        font-size: 12px;
+    }
+
+    .ai-panel {
+        right: 12px;
+        bottom: 75px;
+
+        width: calc(100vw - 24px);
+        max-width: calc(100vw - 24px);
+
+        height: min(480px, calc(100dvh - 95px));
+        max-height: calc(100dvh - 95px);
+    }
+
+    .ai-head {
+        padding: 13px;
+    }
+
+    .chat-messages {
+        padding: 10px;
+    }
+
+    .bubble {
+        font-size: 11px;
+        padding: 9px 11px;
+    }
+
+
+    /* AI recommendation */
+
+    .ai-recommendations {
+        padding: 9px;
+    }
+
+    .ai-recommendation-card {
+        grid-template-columns: 58px minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .ai-recommendation-image {
+        width: 58px;
+        height: 72px;
+        max-width: 58px;
+    }
+
+    .ai-recommendation-name {
+        font-size: 10px;
+    }
+
+    .ai-recommendation-price {
+        font-size: 11px;
+    }
+
+    .ai-recommendation-reason {
+        font-size: 9px;
+    }
+
+    .ai-recommendation-actions {
+        gap: 4px;
+    }
+
+    .ai-recommendation-actions button {
+        padding: 6px;
+        font-size: 8px;
+    }
+
+
+    /* Toast */
+
+    .toast {
+        bottom: 15px;
+        font-size: 11px;
+    }
+}
+
+
+/* =====================================================
+   28. RESPONSIVE - VERY SMALL MOBILE
+===================================================== */
+
+@media (max-width: 350px) {
+
+    .logo {
+        font-size: 14px;
+    }
+
+    .head-actions button {
+        font-size: 8px;
+    }
+
+    .product-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ai-recommendation-card {
+        grid-template-columns: 52px minmax(0, 1fr);
+        gap: 7px;
+    }
+
+    .ai-recommendation-image {
+        width: 52px;
+        height: 68px;
+        max-width: 52px;
+    }
+
+    .ai-recommendation-actions button {
+        font-size: 7px;
+        padding: 5px;
+    }
+}

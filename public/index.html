@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MakeupStore Beauty — Beauty for every you</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="announcement">BEAUTY DISCOVERY STARTS HERE · MIỄN PHÍ VẬN CHUYỂN CHO ĐƠN TỪ 499.000₫</div>
+<header class="header">
+  <a class="logo" href="/">MAKEUPSTORE<span>BEAUTY</span></a>
+  <nav><a href="#new">Hàng mới</a><a href="#products">Trang điểm</a><a href="#products">Chăm sóc da</a><a href="#brands">Thương hiệu</a></nav>
+  <div class="head-actions"><button id="searchToggle" aria-label="Tìm kiếm">⌕</button><button id="accountBtn">Tài khoản</button><button id="cartBtn">Túi hàng <b id="cartCount">0</b></button></div>
+</header>
+<div id="searchBar" class="searchbar hidden"><input id="searchInput" placeholder="Tìm sản phẩm, thương hiệu..."><button id="searchGo">Tìm kiếm</button></div>
+<main>
+<section class="hero">
+ <div class="hero-copy"><p class="eyebrow">THE BEAUTY EDIT · 2026</p><h1>Find your<br><em>beauty ritual.</em></h1><p>Khám phá những sản phẩm làm đẹp được tuyển chọn dành riêng cho bạn.</p><a class="button dark" href="#products">KHÁM PHÁ NGAY</a></div>
+ <div class="hero-image"><img src="https://images.unsplash.com/photo-1611930022073-b7a4ba5fcccd?w=1400&q=85" alt="Beauty skincare collection"></div>
+</section>
+<section class="benefits"><span>✦ Sản phẩm chính hãng</span><span>✦ Tư vấn làm đẹp cùng AI</span><span>✦ Thanh toán MoMo an toàn</span><span>✦ Giao hàng toàn quốc</span></section>
+<section id="new" class="editorial"><div><p class="eyebrow">YOUR ROUTINE, REFINED</p><h2>Little things.<br><em>Big glow.</em></h2><p>Chăm sóc bản thân bắt đầu từ những lựa chọn phù hợp.</p><a href="#products" class="text-link">MUA SẮM NGAY ↗</a></div><img src="https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=1000&q=85" alt="Skincare collection"></section>
+<section id="brands" class="brand-strip"><p class="eyebrow">BRANDS TO LOVE</p><div id="brandList" class="brand-list"></div></section>
+<section id="products" class="products-section">
+ <div class="section-heading"><div><p class="eyebrow">THE BEAUTY CABINET</p><h2>Shop all beauty</h2></div><span id="resultCount"></span></div>
+ <div class="filters"><input id="productSearch" placeholder="Tìm kiếm sản phẩm..."><select id="categoryFilter"><option value="">Tất cả danh mục</option></select><select id="brandFilter"><option value="">Tất cả thương hiệu</option></select><select id="sortFilter"><option value="featured">Nổi bật</option><option value="price-asc">Giá tăng dần</option><option value="price-desc">Giá giảm dần</option></select></div>
+ <div id="productGrid" class="product-grid"><div class="loading">Đang tải sản phẩm...</div></div>
+ <button id="loadMore" class="button outline">XEM THÊM</button>
+</section>
+</main>
+<footer><div class="footer-logo">MAKEUPSTORE BEAUTY</div><p>Beauty for every you.</p><small>© 2026 MakeupStore Beauty. All rights reserved.</small></footer>
+
+<div id="cartDrawer" class="drawer"><div class="drawer-head"><h3>Túi hàng của bạn</h3><button class="close" data-close="cartDrawer">×</button></div><div id="cartItems"></div><div class="cart-bottom"><div class="total"><span>Tạm tính</span><b id="cartTotal">0₫</b></div><button id="checkoutBtn" class="button dark full">TIẾN HÀNH THANH TOÁN</button></div></div>
+<div id="overlay" class="overlay"></div>
+<div id="productModal" class="modal"><button class="close" data-close="productModal">×</button><div id="productDetail"></div></div>
+<div id="authModal" class="modal small"><button class="close" data-close="authModal">×</button><h2>Welcome back</h2><p>Đăng nhập để tiếp tục mua sắm.</p><form id="loginForm"><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Mật khẩu" required><button class="button dark full">ĐĂNG NHẬP</button></form><p class="muted">Chưa có tài khoản? <a href="#" id="showRegister">Đăng ký</a></p><form id="registerForm" class="hidden"><input name="fullName" placeholder="Họ và tên" required><input name="email" type="email" placeholder="Email" required><input name="phone" placeholder="Số điện thoại"><input name="password" type="password" placeholder="Mật khẩu (ít nhất 8 ký tự)" required><button class="button dark full">TẠO TÀI KHOẢN</button></form></div>
+<div id="checkoutModal" class="modal small"><button class="close" data-close="checkoutModal">×</button><h2>Thông tin giao hàng</h2><form id="checkoutForm"><input name="shippingName" placeholder="Họ tên người nhận" required><input name="shippingPhone" placeholder="Số điện thoại" required><textarea name="shippingAddress" placeholder="Địa chỉ giao hàng" required></textarea><button class="button dark full">TẠO ĐƠN & THANH TOÁN MOMO</button></form><p class="muted">Bạn sẽ được chuyển đến cổng thanh toán MoMo Sandbox.</p></div>
+<button class="ai-fab" id="aiOpen">✦ Beauty AI</button>
+<aside id="aiPanel" class="ai-panel"><div class="ai-head"><div><b>Beauty Assistant</b><small>Powered by Gemini</small></div><button id="aiClose">×</button></div><div id="chatMessages" class="chat-messages"><div class="bubble bot">Xin chào! Mình có thể giúp bạn tìm sản phẩm, xây dựng routine chăm sóc da hoặc chọn mỹ phẩm theo ngân sách. Bạn đang tìm gì hôm nay?</div></div><form id="chatForm"><input id="chatInput" placeholder="Hỏi Beauty Assistant..." required><button>➤</button></form></aside>
+<div id="toast" class="toast"></div>
+<script src="/app.js"></script>
+</body></html>
