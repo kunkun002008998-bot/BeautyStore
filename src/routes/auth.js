@@ -1,4 +1,3 @@
-
 const express = require("express");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -17,6 +16,12 @@ const MAX_OTP_ATTEMPTS = 5;
 
 function normalizeEmail(value) {
     return String(value || "").trim().toLowerCase();
+}
+
+function normalizeRole(value) {
+    return String(value || "").trim().toLowerCase() === "admin"
+        ? "admin"
+        : "customer";
 }
 
 function generateInternalUsername() {
@@ -71,61 +76,57 @@ function sendError(res, status, message) {
 }
 
 // =====================================================
-// 1. ĐĂNG KÝ VÀ GỬI OTP
+// 1. ĐĂNG KÝ VÀ GỬI OTP (KHÁCH / QUẢN TRỊ)
 // POST /api/auth/register
 // =====================================================
-
 
 router.post("/register", async (req, res) => {
     try {
         const fullName = String(req.body.fullName || "").trim();
-
         const email = normalizeEmail(req.body.email);
-
         const password = String(req.body.password || "");
-
-        const confirmPassword = String(
-            req.body.confirmPassword || ""
-        );
+        const confirmPassword = String(req.body.confirmPassword || "");
+        const role = normalizeRole(req.body.role);
+        const adminCode = String(req.body.adminCode || "").trim();
 
         // Username chỉ được tạo nội bộ
         const username = generateInternalUsername();
 
-        // Kiểm tra thông tin
+        // Kiểm tra thông tin cơ bản
         if (!fullName || !email || !password || !confirmPassword) {
-            return res.status(400).json({
-                success: false,
-                message: "Vui lòng nhập đầy đủ thông tin đăng ký."
-            });
+            return sendError(res, 400, "Vui lòng nhập đầy đủ thông tin đăng ký.");
         }
 
         if (fullName.length > 150) {
-            return res.status(400).json({
-                success: false,
-                message: "Họ tên không được vượt quá 150 ký tự."
-            });
+            return sendError(res, 400, "Họ tên không được vượt quá 150 ký tự.");
         }
 
         // Chỉ chấp nhận Gmail
-        if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(email)) {
-            return res.status(400).json({
-                success: false,
-                message: "Vui lòng sử dụng địa chỉ Gmail hợp lệ."
-            });
+        if (!isValidEmail(email)) {
+            return sendError(res, 400, "Vui lòng sử dụng địa chỉ Gmail hợp lệ.");
         }
 
         if (password.length < 8 || password.length > 128) {
-            return res.status(400).json({
-                success: false,
-                message: "Mật khẩu phải từ 8 đến 128 ký tự."
-            });
+            return sendError(res, 400, "Mật khẩu phải từ 8 đến 128 ký tự.");
         }
 
         if (password !== confirmPassword) {
-            return res.status(400).json({
-                success: false,
-                message: "Mật khẩu xác nhận không khớp."
-            });
+            return sendError(res, 400, "Mật khẩu xác nhận không khớp.");
+        }
+
+        // Kiểm tra mã xác thực nếu chọn nhãn "Quản trị"
+        if (role === "admin") {
+            const expectedAdminCode = String(
+                process.env.ADMIN_REGISTER_CODE || "ADMIN2026"
+            ).trim();
+
+            if (!adminCode || adminCode !== expectedAdminCode) {
+                return sendError(
+                    res,
+                    403,
+                    "Mã xác thực Quản trị không chính xác."
+                );
+            }
         }
 
         // Kiểm tra Gmail đã tồn tại
@@ -137,10 +138,7 @@ router.post("/register", async (req, res) => {
         );
 
         if (existingUsers.length > 0) {
-            return res.status(409).json({
-                success: false,
-                message: "Gmail đã được sử dụng."
-            });
+            return sendError(res, 409, "Gmail đã được sử dụng.");
         }
 
         // Mã hóa mật khẩu
@@ -157,8 +155,7 @@ router.post("/register", async (req, res) => {
             [email]
         );
 
-        // Lưu thông tin đăng ký chờ xác minh
-        // Username được tạo tự động, không lấy từ frontend
+        // Lưu thông tin đăng ký chờ xác minh kèm vai trò (customer / admin)
         await db.query(
             `INSERT INTO dbo.PendingRegistrations
             (
@@ -166,17 +163,19 @@ router.post("/register", async (req, res) => {
                 username,
                 full_name,
                 password_hash,
+                role,
                 otp_hash,
                 otp_expires_at,
                 attempts,
                 created_at
             )
-            VALUES (?, ?, ?, ?, ?, DATEADD(MINUTE, ?, SYSUTCDATETIME()), 0, SYSUTCDATETIME())`,
+            VALUES (?, ?, ?, ?, ?, ?, DATEADD(MINUTE, ?, SYSUTCDATETIME()), 0, SYSUTCDATETIME())`,
             [
                 email,
                 username,
                 fullName,
                 passwordHash,
+                role,
                 otpHash,
                 OTP_EXPIRES_MINUTES
             ]
@@ -184,12 +183,7 @@ router.post("/register", async (req, res) => {
 
         // Gửi OTP
         try {
-            await sendVerificationEmail(
-                email,
-                fullName,
-                otp
-            );
-
+            await sendVerificationEmail(email, fullName, otp);
         } catch (mailError) {
             console.error("SEND OTP ERROR:", mailError);
 
@@ -199,20 +193,21 @@ router.post("/register", async (req, res) => {
                 [email]
             );
 
-            return res.status(500).json({
-                success: false,
-                message: "Không gửi được email xác minh. Vui lòng thử lại."
-            });
+            return sendError(
+                res,
+                500,
+                "Không gửi được email xác minh. Vui lòng thử lại."
+            );
         }
 
         return res.status(200).json({
             success: true,
             requiresVerification: true,
             email,
+            role,
             expiresIn: OTP_EXPIRES_MINUTES * 60,
             message: "Mã OTP đã được gửi đến Gmail của bạn."
         });
-
     } catch (error) {
         console.error("REGISTER ERROR:", error);
 
@@ -225,7 +220,6 @@ router.post("/register", async (req, res) => {
         });
     }
 });
-
 
 // =====================================================
 // 2. XÁC MINH OTP VÀ TẠO TÀI KHOẢN
@@ -241,11 +235,7 @@ router.post("/verify-otp", async (req, res) => {
         const otp = String(req.body.otp || "").trim();
 
         if (!isValidEmail(email) || !/^\d{6}$/.test(otp)) {
-            return sendError(
-                res,
-                400,
-                "Gmail hoặc mã OTP không hợp lệ."
-            );
+            return sendError(res, 400, "Gmail hoặc mã OTP không hợp lệ.");
         }
 
         // Tìm yêu cầu đăng ký
@@ -255,6 +245,7 @@ router.post("/verify-otp", async (req, res) => {
                 username,
                 full_name,
                 password_hash,
+                role,
                 otp_hash,
                 attempts,
                 CASE
@@ -297,16 +288,8 @@ router.post("/verify-otp", async (req, res) => {
 
         // So sánh OTP bằng hash
         const submittedHash = hashOTP(otp);
-
-        const expected = Buffer.from(
-            pending.otp_hash,
-            "hex"
-        );
-
-        const submitted = Buffer.from(
-            submittedHash,
-            "hex"
-        );
+        const expected = Buffer.from(pending.otp_hash, "hex");
+        const submitted = Buffer.from(submittedHash, "hex");
 
         const validOTP =
             expected.length === submitted.length &&
@@ -320,40 +303,32 @@ router.post("/verify-otp", async (req, res) => {
                 [email]
             );
 
-            return sendError(
-                res,
-                400,
-                "Mã OTP không chính xác."
-            );
+            return sendError(res, 400, "Mã OTP không chính xác.");
         }
 
         // Bắt đầu transaction
         connection = await db.getConnection();
-
         await connection.beginTransaction();
         transactionStarted = true;
 
         // Kiểm tra trùng lần cuối
-        // Chỉ kiểm tra Gmail
-const [existingUsers] = await connection.query(
-    `SELECT TOP 1 id
-     FROM dbo.Users
-     WHERE LOWER(email) = ?`,
-    [email]
-);
+        const [existingUsers] = await connection.query(
+            `SELECT TOP 1 id
+             FROM dbo.Users
+             WHERE LOWER(email) = ?`,
+            [email]
+        );
 
         if (existingUsers.length > 0) {
             await connection.rollback();
             transactionStarted = false;
 
-            return sendError(
-                res,
-                409,
-                "Gmail hoặc username đã được sử dụng."
-            );
+            return sendError(res, 409, "Gmail hoặc username đã được sử dụng.");
         }
 
-        // Tạo tài khoản chính thức
+        const assignedRole = normalizeRole(pending.role);
+
+        // Tạo tài khoản chính thức với đúng vai trò (customer hoặc admin)
         await connection.query(
             `INSERT INTO dbo.Users
             (
@@ -371,7 +346,7 @@ const [existingUsers] = await connection.query(
             (
                 NEWID(),
                 ?, ?, ?, ?,
-                N'customer',
+                ?,
                 1,
                 1,
                 SYSUTCDATETIME()
@@ -380,7 +355,8 @@ const [existingUsers] = await connection.query(
                 pending.full_name,
                 pending.username,
                 pending.email,
-                pending.password_hash
+                pending.password_hash,
+                assignedRole
             ]
         );
 
@@ -396,15 +372,15 @@ const [existingUsers] = await connection.query(
 
         // Lấy thông tin tài khoản vừa tạo
         const [createdUsers] = await db.query(
-    `SELECT TOP 1
-        id,
-        full_name,
-        email,
-        role
-     FROM dbo.Users
-     WHERE email = ?`,
-    [email]
-);
+            `SELECT TOP 1
+                id,
+                full_name,
+                email,
+                role
+             FROM dbo.Users
+             WHERE email = ?`,
+            [email]
+        );
 
         if (!createdUsers || createdUsers.length === 0) {
             return sendError(
@@ -414,19 +390,17 @@ const [existingUsers] = await connection.query(
             );
         }
 
-        // TỰ ĐỘNG ĐĂNG NHẬP SAU KHI XÁC MINH
-        const user = await createSession(
-            req,
-            createdUsers[0]
-        );
+        // Tự động tạo session sau khi xác minh
+        const user = await createSession(req, createdUsers[0]);
 
         return res.status(201).json({
             success: true,
             authenticated: true,
-            message: "Đăng ký và xác minh Gmail thành công!",
+            message: assignedRole === "admin"
+                ? "Đăng ký tài khoản Quản trị thành công!"
+                : "Đăng ký và xác minh Gmail thành công!",
             user
         });
-
     } catch (error) {
         if (connection && transactionStarted) {
             try {
@@ -445,7 +419,6 @@ const [existingUsers] = await connection.query(
                 ? error.message
                 : undefined
         });
-
     } finally {
         if (connection) {
             connection.release();
@@ -463,11 +436,7 @@ router.post("/resend-otp", async (req, res) => {
         const email = normalizeEmail(req.body.email);
 
         if (!isValidEmail(email)) {
-            return sendError(
-                res,
-                400,
-                "Vui lòng nhập Gmail hợp lệ."
-            );
+            return sendError(res, 400, "Vui lòng nhập Gmail hợp lệ.");
         }
 
         const [pendingRows] = await db.query(
@@ -486,11 +455,9 @@ router.post("/resend-otp", async (req, res) => {
         }
 
         const pending = pendingRows[0];
-
         const otp = generateOTP();
         const otpHash = hashOTP(otp);
 
-        // Cập nhật OTP mới
         await db.query(
             `UPDATE dbo.PendingRegistrations
              SET otp_hash = ?,
@@ -502,28 +469,14 @@ router.post("/resend-otp", async (req, res) => {
                  attempts = 0,
                  created_at = SYSUTCDATETIME()
              WHERE email = ?`,
-            [
-                otpHash,
-                OTP_EXPIRES_MINUTES,
-                email
-            ]
+            [otpHash, OTP_EXPIRES_MINUTES, email]
         );
 
-        // Gửi OTP mới
         try {
-            await sendVerificationEmail(
-                email,
-                pending.full_name,
-                otp
-            );
+            await sendVerificationEmail(email, pending.full_name, otp);
         } catch (error) {
             console.error("RESEND EMAIL ERROR:", error);
-
-            return sendError(
-                res,
-                500,
-                "Không thể gửi lại mã OTP."
-            );
+            return sendError(res, 500, "Không thể gửi lại mã OTP.");
         }
 
         return res.json({
@@ -532,46 +485,31 @@ router.post("/resend-otp", async (req, res) => {
             expiresIn: OTP_EXPIRES_MINUTES * 60,
             message: "Mã OTP mới đã được gửi đến Gmail."
         });
-
     } catch (error) {
         console.error("RESEND OTP ERROR:", error);
-
-        return sendError(
-            res,
-            500,
-            "Không thể gửi lại OTP."
-        );
+        return sendError(res, 500, "Không thể gửi lại OTP.");
     }
 });
 
 // =====================================================
-// 4. ĐĂNG NHẬP
+// 4. ĐĂNG NHẬP (KHÁCH / QUẢN TRỊ)
 // POST /api/auth/login
 // =====================================================
-
 
 router.post("/login", async (req, res) => {
     try {
         const email = normalizeEmail(req.body.email);
-
         const password = String(req.body.password || "");
+        const requestedRole = String(req.body.role || "").trim().toLowerCase();
 
         if (!email || !password) {
-            return res.status(400).json({
-                success: false,
-                message: "Vui lòng nhập Gmail và mật khẩu."
-            });
+            return sendError(res, 400, "Vui lòng nhập Gmail và mật khẩu.");
         }
 
-        if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(email)) {
-            return res.status(400).json({
-                success: false,
-                message: "Địa chỉ Gmail không hợp lệ."
-            });
+        if (!isValidEmail(email)) {
+            return sendError(res, 400, "Địa chỉ Gmail không hợp lệ.");
         }
 
-        // Tìm tài khoản bằng Gmail
-        // Không tìm bằng username
         const [users] = await db.query(
             `SELECT TOP 1
                 id,
@@ -587,49 +525,39 @@ router.post("/login", async (req, res) => {
         );
 
         if (!users || users.length === 0) {
-            return res.status(401).json({
-                success: false,
-                message: "Gmail hoặc mật khẩu không chính xác."
-            });
+            return sendError(res, 401, "Gmail hoặc mật khẩu không chính xác.");
         }
 
         const user = users[0];
 
-        // Kiểm tra trạng thái tài khoản
         if (!user.is_active) {
-            return res.status(403).json({
-                success: false,
-                message: "Tài khoản đã bị khóa."
-            });
+            return sendError(res, 403, "Tài khoản đã bị khóa.");
         }
 
         if (!user.email_verified) {
-            return res.status(403).json({
-                success: false,
-                message: "Gmail chưa được xác minh."
-            });
+            return sendError(res, 403, "Gmail chưa được xác minh.");
         }
 
-        // Kiểm tra mật khẩu
         let passwordValid = false;
-
         try {
-            passwordValid = await bcrypt.compare(
-                password,
-                user.password_hash
-            );
+            passwordValid = await bcrypt.compare(password, user.password_hash);
         } catch {
             passwordValid = false;
         }
 
         if (!passwordValid) {
-            return res.status(401).json({
-                success: false,
-                message: "Gmail hoặc mật khẩu không chính xác."
-            });
+            return sendError(res, 401, "Gmail hoặc mật khẩu không chính xác.");
         }
 
-        // Tạo Session
+        // Chặn tài khoản khách đăng nhập ở tab Quản trị
+        if (requestedRole === "admin" && normalizeRole(user.role) !== "admin") {
+            return sendError(
+                res,
+                403,
+                "Tài khoản này là tài khoản Khách, không có quyền Quản trị."
+            );
+        }
+
         const sessionUser = await createSession(req, user);
 
         return res.json({
@@ -637,17 +565,11 @@ router.post("/login", async (req, res) => {
             message: "Đăng nhập thành công.",
             user: sessionUser
         });
-
     } catch (error) {
         console.error("LOGIN ERROR:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Không thể đăng nhập."
-        });
+        return sendError(res, 500, "Không thể đăng nhập.");
     }
 });
-
 
 // =====================================================
 // 5. KIỂM TRA SESSION
@@ -686,12 +608,7 @@ router.post("/logout", (req, res) => {
     req.session.destroy((error) => {
         if (error) {
             console.error("LOGOUT ERROR:", error);
-
-            return sendError(
-                res,
-                500,
-                "Không thể đăng xuất."
-            );
+            return sendError(res, 500, "Không thể đăng xuất.");
         }
 
         res.clearCookie("makeupstore.sid", {
