@@ -594,11 +594,9 @@ footer small {
 
 .overlay {
     display: none;
-
     position: fixed;
     inset: 0;
-
-    background: #0006;
+    background: rgba(0, 0, 0, 0.12);
     z-index: 20;
 }
 

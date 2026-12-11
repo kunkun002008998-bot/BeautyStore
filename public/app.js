@@ -1248,14 +1248,20 @@ function setUser(result) {
 
 function updateAccountButton() {
     const accountButton = $("#accountBtn");
+    const cartButton = $("#cartBtn");
 
-    if (!accountButton) return;
+    if (accountButton) {
+        if (state.user) {
+            accountButton.textContent =
+                getUserName(state.user).split(" ")[0];
+        } else {
+            accountButton.textContent = "Tài khoản";
+        }
+    }
 
-    if (state.user) {
-        accountButton.textContent =
-            getUserName(state.user).split(" ")[0];
-    } else {
-        accountButton.textContent = "Tài khoản";
+    // Chỉ hiển thị Túi hàng khi đã đăng nhập
+    if (cartButton) {
+        cartButton.classList.toggle("hidden", !state.user);
     }
 }
 
@@ -1363,17 +1369,18 @@ async function logoutUser() {
         console.error("LOGOUT ERROR:", error);
 
     } finally {
-        state.user = null;
+    state.user = null;
 
-        localStorage.removeItem("ms_user");
-        localStorage.removeItem("ms_token");
+    localStorage.removeItem("ms_user");
+    localStorage.removeItem("ms_token");
 
-        updateAccountButton();
+    // Ẩn Túi hàng sau khi đăng xuất
+    updateAccountButton();
 
-        closeAll();
+    closeAll();
 
-        toast("Bạn đã đăng xuất.");
-    }
+    toast("Bạn đã đăng xuất.");
+}
 }
 
 /* =====================================================
