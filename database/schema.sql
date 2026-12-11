@@ -42,11 +42,38 @@ CREATE TABLE dbo.Users(
  id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
  full_name NVARCHAR(150) NOT NULL,
  email NVARCHAR(255) NOT NULL UNIQUE,
+ username NVARCHAR(30) NULL,
  password_hash NVARCHAR(255) NOT NULL,
  phone NVARCHAR(30) NULL,
  role NVARCHAR(20) NOT NULL DEFAULT 'customer',
  is_active BIT NOT NULL DEFAULT 1,
+ email_verified BIT NOT NULL CONSTRAINT DF_Users_email_verified DEFAULT 1,
  created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
+-- Bổ sung cột nếu database đã tồn tại từ phiên bản cũ.
+IF COL_LENGTH('dbo.Users','username') IS NULL
+ ALTER TABLE dbo.Users ADD username NVARCHAR(30) NULL;
+IF COL_LENGTH('dbo.Users','email_verified') IS NULL
+ ALTER TABLE dbo.Users ADD email_verified BIT NOT NULL
+     CONSTRAINT DF_Users_email_verified DEFAULT 1;
+IF NOT EXISTS (
+ SELECT 1 FROM sys.indexes
+ WHERE name = 'UX_Users_username' AND object_id = OBJECT_ID('dbo.Users')
+)
+ CREATE UNIQUE INDEX UX_Users_username ON dbo.Users(username)
+ WHERE username IS NOT NULL;
+
+IF OBJECT_ID('dbo.PendingRegistrations','U') IS NULL
+CREATE TABLE dbo.PendingRegistrations(
+ email NVARCHAR(255) NOT NULL PRIMARY KEY,
+ username NVARCHAR(30) NOT NULL,
+ full_name NVARCHAR(150) NOT NULL,
+ password_hash NVARCHAR(255) NOT NULL,
+ otp_hash NVARCHAR(64) NOT NULL,
+ otp_expires_at DATETIME2 NOT NULL,
+ attempts INT NOT NULL DEFAULT 0,
+ created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+ CONSTRAINT UQ_PendingRegistrations_username UNIQUE(username)
 );
 IF OBJECT_ID('dbo.Orders','U') IS NULL
 CREATE TABLE dbo.Orders(

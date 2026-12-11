@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* =====================================================
@@ -20,8 +21,30 @@ const placeholder =
 const AUTH_API = {
     login: "/api/auth/login",
     register: "/api/auth/register",
-    verify: "/api/auth/verify-otp"
+    verify: "/api/auth/verify-otp",
+    resend: "/api/auth/resend-otp",
+    me: "/api/auth/me",
+    logout: "/api/auth/logout"
 };
+
+const OTP_DURATION_SECONDS = 10 * 60;
+
+let otpCountdownInterval = null;
+let otpExpiresAt = 0;
+let isResendingOtp = false;
+
+/* =====================================================
+   2. TRẠNG THÁI WEBSITE
+===================================================== */
+
+function readStorage(key, fallback) {
+    try {
+        const value = localStorage.getItem(key);
+        return value ? JSON.parse(value) : fallback;
+    } catch {
+        return fallback;
+    }
+}
 
 const state = {
     products: [],
@@ -29,12 +52,12 @@ const state = {
     hasMore: true,
     loadingProducts: false,
 
-    cart: JSON.parse(localStorage.getItem("ms_cart") || "[]"),
+    cart: readStorage("ms_cart", []),
 
-    token: localStorage.getItem("ms_token"),
+    // Đăng nhập bằng Express Session
+    user: null,
 
-    user: JSON.parse(localStorage.getItem("ms_user") || "null"),
-
+    // Gmail đang chờ xác minh OTP
     pendingEmail: "",
 
     meta: {
@@ -43,16 +66,17 @@ const state = {
     }
 };
 
-
 /* =====================================================
-   2. HÀM TIỆN ÍCH
+   3. HÀM TIỆN ÍCH
 ===================================================== */
 
-// Hiển thị thông báo
 function toast(message) {
     const element = $("#toast");
 
-    if (!element) return;
+    if (!element) {
+        console.log(message);
+        return;
+    }
 
     element.textContent = message;
     element.classList.add("show");
@@ -64,8 +88,6 @@ function toast(message) {
     }, 3000);
 }
 
-
-// Escape HTML
 function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (character) => {
         return {
@@ -78,14 +100,10 @@ function escapeHtml(value) {
     });
 }
 
-
-// Chuẩn hóa ID
 function normalizeId(value) {
     return Number(value);
 }
 
-
-// Lấy tên người dùng
 function getUserName(user) {
     return (
         user?.fullName ||
@@ -96,30 +114,35 @@ function getUserName(user) {
     );
 }
 
-
-// Lấy dữ liệu bên trong data nếu Backend có bọc response
 function unwrapResult(result) {
     return result?.data || result;
 }
 
+function scrollChatToBottom() {
+    const chatMessages = $("#chatMessages");
 
-// Gọi API Backend
+    if (chatMessages) {
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+}
+
+/* =====================================================
+   4. GỌI API BACKEND - EXPRESS SESSION
+===================================================== */
+
 async function api(url, options = {}) {
     const headers = {
-        ...(options.body ? {
-            "Content-Type": "application/json"
-        } : {}),
-
-        ...(state.token ? {
-            Authorization: `Bearer ${state.token}`
-        } : {}),
-
+        ...(options.body
+            ? { "Content-Type": "application/json" }
+            : {}),
         ...(options.headers || {})
     };
 
     const response = await fetch(url, {
         ...options,
         headers,
+
+        // Gửi Session Cookie cùng request
         credentials: "same-origin"
     });
 
@@ -137,7 +160,7 @@ async function api(url, options = {}) {
         }
     }
 
-    if (!response.ok) {
+    if (!response.ok || data.success === false) {
         throw new Error(
             data.message ||
             data.error ||
@@ -145,39 +168,13 @@ async function api(url, options = {}) {
         );
     }
 
-    if (data.success === false) {
-        throw new Error(
-            data.message ||
-            data.error ||
-            "Yêu cầu không thành công."
-        );
-    }
-
     return data;
 }
 
-
-// Cuộn khung chat xuống cuối
-function scrollChatToBottom() {
-    const chatMessages = $("#chatMessages");
-
-    if (chatMessages) {
-        chatMessages.scrollTop = chatMessages.scrollHeight;
-    }
-}
-
-
-// Kiểm tra phần tử tồn tại
-function elementExists(selector) {
-    return Boolean($(selector));
-}
-
-
 /* =====================================================
-   3. QUẢN LÝ SẢN PHẨM
+   5. QUẢN LÝ SẢN PHẨM
 ===================================================== */
 
-// Tạo giao diện sản phẩm
 function productCard(product) {
     const image = product.image_url || placeholder;
 
@@ -186,9 +183,7 @@ function productCard(product) {
             class="product-card"
             data-product="${normalizeId(product.id)}"
         >
-
             <div class="product-image">
-
                 <img
                     loading="lazy"
                     src="${escapeHtml(image)}"
@@ -207,7 +202,6 @@ function productCard(product) {
                 >
                     + THÊM VÀO TÚI
                 </button>
-
             </div>
 
             <div class="brand">
@@ -221,16 +215,13 @@ function productCard(product) {
             <div class="price">
                 ${money(product.price)}
             </div>
-
         </article>
     `;
 }
 
-
 // Tải danh mục và thương hiệu
 async function loadMeta() {
     const result = await api("/api/products/meta");
-
     const data = unwrapResult(result);
 
     state.meta = {
@@ -238,59 +229,67 @@ async function loadMeta() {
         brands: data.brands || []
     };
 
-    // Danh mục
-    $("#categoryFilter").innerHTML = `
-        <option value="">Tất cả danh mục</option>
+    const categoryFilter = $("#categoryFilter");
+    const brandFilter = $("#brandFilter");
+    const brandList = $("#brandList");
 
-        ${state.meta.categories.map(category => `
-            <option value="${escapeHtml(category.id)}">
-                ${escapeHtml(category.name)}
-            </option>
-        `).join("")}
-    `;
+    if (categoryFilter) {
+        categoryFilter.innerHTML = `
+            <option value="">Tất cả danh mục</option>
 
-    // Thương hiệu
-    $("#brandFilter").innerHTML = `
-        <option value="">Tất cả thương hiệu</option>
+            ${state.meta.categories.map(category => `
+                <option value="${escapeHtml(category.id)}">
+                    ${escapeHtml(category.name)}
+                </option>
+            `).join("")}
+        `;
+    }
 
-        ${state.meta.brands.map(brand => `
-            <option value="${escapeHtml(brand.id)}">
-                ${escapeHtml(brand.name)}
-            </option>
-        `).join("")}
-    `;
+    if (brandFilter) {
+        brandFilter.innerHTML = `
+            <option value="">Tất cả thương hiệu</option>
 
-    // Thương hiệu trên trang chủ
-    $("#brandList").innerHTML = state.meta.brands
-        .slice(0, 8)
-        .map(brand => `
-            <span>${escapeHtml(brand.name)}</span>
-        `)
-        .join("");
+            ${state.meta.brands.map(brand => `
+                <option value="${escapeHtml(brand.id)}">
+                    ${escapeHtml(brand.name)}
+                </option>
+            `).join("")}
+        `;
+    }
+
+    if (brandList) {
+        brandList.innerHTML = state.meta.brands
+            .slice(0, 8)
+            .map(brand => `
+                <span>${escapeHtml(brand.name)}</span>
+            `)
+            .join("");
+    }
 }
-
 
 // Tải sản phẩm
 async function loadProducts(reset = true) {
     if (state.loadingProducts) return;
-
     if (!reset && !state.hasMore) return;
 
-    state.loadingProducts = true;
-
+    const productGrid = $("#productGrid");
     const loadMoreButton = $("#loadMore");
+
+    if (!productGrid) return;
+
+    state.loadingProducts = true;
 
     if (reset) {
         state.page = 1;
         state.products = [];
         state.hasMore = true;
 
-        $("#productGrid").innerHTML = `
+        productGrid.innerHTML = `
             <div class="loading">
                 Đang tải sản phẩm...
             </div>
         `;
-    } else {
+    } else if (loadMoreButton) {
         loadMoreButton.disabled = true;
         loadMoreButton.textContent = "ĐANG TẢI...";
     }
@@ -299,13 +298,12 @@ async function loadProducts(reset = true) {
         const params = new URLSearchParams({
             page: String(state.page),
             limit: "24",
-            search: $("#productSearch").value.trim(),
-            category: $("#categoryFilter").value,
-            brand: $("#brandFilter").value
+            search: $("#productSearch")?.value.trim() || "",
+            category: $("#categoryFilter")?.value || "",
+            brand: $("#brandFilter")?.value || ""
         });
 
         const result = await api("/api/products?" + params);
-
         const data = unwrapResult(result);
 
         const products = Array.isArray(data.items)
@@ -319,10 +317,9 @@ async function loadProducts(reset = true) {
             ...products
         ];
 
-        // Sắp xếp sản phẩm
         let displayProducts = [...products];
 
-        const sortType = $("#sortFilter").value;
+        const sortType = $("#sortFilter")?.value;
 
         if (sortType === "price-asc") {
             displayProducts.sort(
@@ -336,26 +333,27 @@ async function loadProducts(reset = true) {
             );
         }
 
-        // Hiển thị sản phẩm
         if (displayProducts.length > 0) {
-            $("#productGrid").insertAdjacentHTML(
+            productGrid.insertAdjacentHTML(
                 "beforeend",
                 displayProducts.map(productCard).join("")
             );
         }
 
-        // Số lượng sản phẩm
-        $("#resultCount").textContent =
-            `Hiển thị ${state.products.length} sản phẩm`;
+        if ($("#resultCount")) {
+            $("#resultCount").textContent =
+                `Hiển thị ${state.products.length} sản phẩm`;
+        }
 
-        // Kiểm tra còn sản phẩm
         state.hasMore = products.length === 24;
 
-        loadMoreButton.style.display =
-            state.hasMore ? "flex" : "none";
+        if (loadMoreButton) {
+            loadMoreButton.style.display =
+                state.hasMore ? "flex" : "none";
+        }
 
         if (reset && products.length === 0) {
-            $("#productGrid").innerHTML = `
+            productGrid.innerHTML = `
                 <p class="loading">
                     Không tìm thấy sản phẩm phù hợp.
                 </p>
@@ -363,8 +361,10 @@ async function loadProducts(reset = true) {
         }
 
     } catch (error) {
+        console.error("LOAD PRODUCTS ERROR:", error);
+
         if (reset) {
-            $("#productGrid").innerHTML = `
+            productGrid.innerHTML = `
                 <p class="loading">
                     Không tải được sản phẩm:
                     ${escapeHtml(error.message)}
@@ -377,19 +377,21 @@ async function loadProducts(reset = true) {
     } finally {
         state.loadingProducts = false;
 
-        loadMoreButton.disabled = false;
-        loadMoreButton.textContent = "XEM THÊM";
+        if (loadMoreButton) {
+            loadMoreButton.disabled = false;
+            loadMoreButton.textContent = "XEM THÊM";
+        }
     }
 }
-
 
 // Xem chi tiết sản phẩm
 async function showProduct(id) {
     try {
-        const result = await api("/api/products/" + encodeURIComponent(id));
+        const result = await api(
+            "/api/products/" + encodeURIComponent(id)
+        );
 
         const data = unwrapResult(result);
-
         const product = data.product || data;
 
         if (!product || !product.id) {
@@ -400,7 +402,6 @@ async function showProduct(id) {
 
         $("#productDetail").innerHTML = `
             <div class="detail">
-
                 <img
                     src="${escapeHtml(image)}"
                     onerror="this.onerror=null;this.src='${placeholder}'"
@@ -408,7 +409,6 @@ async function showProduct(id) {
                 >
 
                 <div>
-
                     <p class="eyebrow">
                         ${escapeHtml(product.brand_name || "")}
                     </p>
@@ -441,9 +441,7 @@ async function showProduct(id) {
                     >
                         THÊM VÀO TÚI
                     </button>
-
                 </div>
-
             </div>
         `;
 
@@ -459,12 +457,10 @@ async function showProduct(id) {
     }
 }
 
-
 /* =====================================================
-   4. QUẢN LÝ GIỎ HÀNG
+   6. QUẢN LÝ GIỎ HÀNG
 ===================================================== */
 
-// Lưu giỏ hàng
 function saveCart() {
     localStorage.setItem(
         "ms_cart",
@@ -474,8 +470,6 @@ function saveCart() {
     renderCart();
 }
 
-
-// Thêm sản phẩm vào giỏ
 function addCart(product) {
     const productId = normalizeId(product.id);
 
@@ -501,6 +495,7 @@ function addCart(product) {
         }
 
         found.quantity++;
+
     } else {
         state.cart.push({
             id: productId,
@@ -523,23 +518,25 @@ function addCart(product) {
     }
 
     saveCart();
-
     toast("Đã thêm vào túi hàng.");
 }
 
-
-// Hiển thị giỏ hàng
 function renderCart() {
+    const cartCount = $("#cartCount");
+    const cartItems = $("#cartItems");
+    const cartTotal = $("#cartTotal");
+
+    if (!cartCount || !cartItems || !cartTotal) return;
+
     const count = state.cart.reduce(
         (total, item) => total + Number(item.quantity || 0),
         0
     );
 
-    $("#cartCount").textContent = count;
+    cartCount.textContent = count;
 
-    $("#cartItems").innerHTML = state.cart.map(item => `
+    cartItems.innerHTML = state.cart.map(item => `
         <div class="cart-line">
-
             <img
                 src="${escapeHtml(item.image_url || placeholder)}"
                 onerror="this.onerror=null;this.src='${placeholder}'"
@@ -547,7 +544,6 @@ function renderCart() {
             >
 
             <div>
-
                 <b>${escapeHtml(item.name)}</b>
 
                 <p>
@@ -573,7 +569,6 @@ function renderCart() {
                 >
                     +
                 </button>
-
             </div>
 
             <button
@@ -582,7 +577,6 @@ function renderCart() {
             >
                 ×
             </button>
-
         </div>
     `).join("") || "<p>Túi hàng đang trống.</p>";
 
@@ -594,14 +588,12 @@ function renderCart() {
         0
     );
 
-    $("#cartTotal").textContent = money(total);
+    cartTotal.textContent = money(total);
 }
 
-
-// Xử lý tăng, giảm và xóa sản phẩm
-$("#cartItems").addEventListener("click", (event) => {
+// Tăng, giảm và xóa sản phẩm
+$("#cartItems")?.addEventListener("click", (event) => {
     const button = event.target.closest("button");
-
     if (!button) return;
 
     const id = normalizeId(
@@ -645,14 +637,11 @@ $("#cartItems").addEventListener("click", (event) => {
     saveCart();
 });
 
-
 /* =====================================================
-   5. SỰ KIỆN SẢN PHẨM
+   7. SỰ KIỆN SẢN PHẨM
 ===================================================== */
 
-$("#productGrid").addEventListener("click", (event) => {
-
-    // Thêm nhanh
+$("#productGrid")?.addEventListener("click", (event) => {
     const addButton = event.target.closest("[data-add]");
 
     if (addButton) {
@@ -671,7 +660,6 @@ $("#productGrid").addEventListener("click", (event) => {
         return;
     }
 
-    // Xem chi tiết
     const card = event.target.closest("[data-product]");
 
     if (card) {
@@ -679,86 +667,77 @@ $("#productGrid").addEventListener("click", (event) => {
     }
 });
 
-
 /* =====================================================
-   6. TÌM KIẾM, LỌC VÀ SẮP XẾP
+   8. TÌM KIẾM, LỌC VÀ SẮP XẾP
 ===================================================== */
 
-// Thanh tìm kiếm Header
-$("#searchToggle").addEventListener("click", () => {
-    $("#searchBar").classList.toggle("hidden");
+$("#searchToggle")?.addEventListener("click", () => {
+    $("#searchBar")?.classList.toggle("hidden");
 
-    if (!$("#searchBar").classList.contains("hidden")) {
-        $("#searchInput").focus();
+    if (!$("#searchBar")?.classList.contains("hidden")) {
+        $("#searchInput")?.focus();
     }
 });
 
-
-// Tìm kiếm
 function searchProducts() {
-    $("#productSearch").value =
-        $("#searchInput").value.trim();
+    const productSearch = $("#productSearch");
+    const searchInput = $("#searchInput");
+
+    if (productSearch && searchInput) {
+        productSearch.value = searchInput.value.trim();
+    }
 
     loadProducts();
 
-    $("#products").scrollIntoView({
+    $("#products")?.scrollIntoView({
         behavior: "smooth"
     });
 }
 
-$("#searchGo").addEventListener("click", searchProducts);
+$("#searchGo")?.addEventListener("click", searchProducts);
 
-$("#searchInput").addEventListener("keydown", (event) => {
+$("#searchInput")?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
         searchProducts();
     }
 });
 
-$("#productSearch").addEventListener("keydown", (event) => {
+$("#productSearch")?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
         loadProducts();
     }
 });
 
-
-// Thay đổi bộ lọc
 [
     "categoryFilter",
     "brandFilter",
     "sortFilter"
 ].forEach(id => {
-    $("#" + id).addEventListener("change", () => {
+    $("#" + id)?.addEventListener("change", () => {
         loadProducts();
     });
 });
 
-
-// Xem thêm
-$("#loadMore").addEventListener("click", () => {
+$("#loadMore")?.addEventListener("click", () => {
     if (!state.loadingProducts && state.hasMore) {
         state.page++;
         loadProducts(false);
     }
 });
 
-
 /* =====================================================
-   7. MODAL VÀ DRAWER
+   9. MODAL VÀ DRAWER
 ===================================================== */
 
-// Đóng tất cả modal và drawer
 function closeAll() {
     document.querySelectorAll(".modal").forEach(element => {
         element.classList.remove("show");
     });
 
-    $("#overlay").classList.remove("show");
-
-    $("#cartDrawer").classList.remove("open");
+    $("#overlay")?.classList.remove("show");
+    $("#cartDrawer")?.classList.remove("open");
 }
 
-
-// Mở modal
 function openModal(id) {
     closeAll();
 
@@ -769,114 +748,260 @@ function openModal(id) {
         return;
     }
 
-    $("#overlay").classList.add("show");
-
+    $("#overlay")?.classList.add("show");
     modal.classList.add("show");
 }
 
-
-// Mở giỏ hàng
-$("#cartBtn").addEventListener("click", () => {
+$("#cartBtn")?.addEventListener("click", () => {
     closeAll();
 
-    $("#overlay").classList.add("show");
-
-    $("#cartDrawer").classList.add("open");
+    $("#overlay")?.classList.add("show");
+    $("#cartDrawer")?.classList.add("open");
 });
 
+$("#overlay")?.addEventListener("click", closeAll);
 
-// Đóng overlay
-$("#overlay").addEventListener("click", closeAll);
-
-
-// Đóng bằng nút có data-close
 document.querySelectorAll("[data-close]").forEach(element => {
     element.addEventListener("click", closeAll);
 });
 
-
-// Đóng modal bằng phím Escape
 document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
         closeAll();
     }
 });
 
-
 /* =====================================================
-   8. QUẢN LÝ GIAO DIỆN ĐĂNG NHẬP / ĐĂNG KÝ
+   10. ĐẾM NGƯỢC OTP
 ===================================================== */
 
-// Ẩn toàn bộ form xác thực
-function hideAuthForms() {
-    $("#loginForm").classList.add("hidden");
-    $("#registerForm").classList.add("hidden");
-    $("#verifyForm").classList.add("hidden");
+function stopOtpCountdown() {
+    if (otpCountdownInterval) {
+        clearInterval(otpCountdownInterval);
+        otpCountdownInterval = null;
+    }
 
-    $("#registerLink").classList.add("hidden");
-    $("#backToLogin").classList.add("hidden");
+    otpExpiresAt = 0;
 }
 
+function startOtpCountdown(durationSeconds = OTP_DURATION_SECONDS) {
+    stopOtpCountdown();
 
-// Hiển thị form đăng nhập
+    const countdown = $("#otpCountdown");
+    const resendButton = $("#resendOtpBtn");
+
+    if (!countdown || !resendButton) {
+        console.warn(
+            "Thiếu #otpCountdown hoặc #resendOtpBtn trong index.html."
+        );
+        return;
+    }
+
+    const duration = Math.max(
+        0,
+        Number(durationSeconds) || OTP_DURATION_SECONDS
+    );
+
+    otpExpiresAt = Date.now() + duration * 1000;
+
+    resendButton.classList.add("hidden");
+    resendButton.disabled = true;
+    resendButton.textContent = "GỬI LẠI MÃ OTP";
+
+    function updateCountdown() {
+        const remaining = Math.max(
+            0,
+            Math.ceil((otpExpiresAt - Date.now()) / 1000)
+        );
+
+        const minutes = String(
+            Math.floor(remaining / 60)
+        ).padStart(2, "0");
+
+        const seconds = String(
+            remaining % 60
+        ).padStart(2, "0");
+
+        if (remaining > 0) {
+            countdown.textContent =
+                `Mã OTP còn hiệu lực: ${minutes}:${seconds}`;
+
+            resendButton.classList.add("hidden");
+            resendButton.disabled = true;
+
+            return;
+        }
+
+        countdown.textContent =
+            "Mã OTP đã hết hạn. Bạn có thể gửi lại mã mới.";
+
+        stopOtpCountdown();
+
+        resendButton.classList.remove("hidden");
+        resendButton.disabled = false;
+    }
+
+    updateCountdown();
+
+    otpCountdownInterval = setInterval(
+        updateCountdown,
+        1000
+    );
+}
+
+/* =====================================================
+   11. GỬI LẠI OTP
+===================================================== */
+
+$("#resendOtpBtn")?.addEventListener("click", async () => {
+    const email = (
+        state.pendingEmail ||
+        $("#verifyEmail")?.value ||
+        ""
+    ).trim().toLowerCase();
+
+    if (!email) {
+        return toast("Không tìm thấy địa chỉ Gmail.");
+    }
+
+    if (otpExpiresAt && Date.now() < otpExpiresAt) {
+        return toast("Mã OTP hiện tại vẫn còn hiệu lực.");
+    }
+
+    if (isResendingOtp) return;
+
+    const button = $("#resendOtpBtn");
+
+    isResendingOtp = true;
+
+    button.disabled = true;
+    button.textContent = "ĐANG GỬI MÃ MỚI...";
+
+    try {
+        const result = await api(AUTH_API.resend, {
+            method: "POST",
+            body: JSON.stringify({ email })
+        });
+
+        const data = unwrapResult(result);
+
+        startOtpCountdown();
+
+        if ($("#verifyOtp")) {
+            $("#verifyOtp").value = "";
+            $("#verifyOtp").focus();
+        }
+
+        toast(
+            data.message ||
+            "Mã OTP mới đã được gửi đến Gmail của bạn."
+        );
+
+    } catch (error) {
+        console.error("RESEND OTP ERROR:", error);
+
+        button.disabled = false;
+        button.classList.remove("hidden");
+        button.textContent = "GỬI LẠI MÃ OTP";
+
+        if (
+            otpExpiresAt === 0 &&
+            error.message.toLowerCase().includes("vẫn còn hiệu lực")
+        ) {
+            startOtpCountdown(30);
+        }
+
+        toast(error.message);
+
+    } finally {
+        isResendingOtp = false;
+    }
+});
+
+/* =====================================================
+   12. GIAO DIỆN ĐĂNG NHẬP / ĐĂNG KÝ
+===================================================== */
+
+function hideAuthForms() {
+    stopOtpCountdown();
+
+    $("#loginForm")?.classList.add("hidden");
+    $("#registerForm")?.classList.add("hidden");
+    $("#verifyForm")?.classList.add("hidden");
+
+    $("#registerLink")?.classList.add("hidden");
+    $("#backToLogin")?.classList.add("hidden");
+}
+
 function showLoginForm() {
     hideAuthForms();
 
-    $("#authTitle").textContent = "Welcome back";
+    if ($("#authTitle")) {
+        $("#authTitle").textContent = "Welcome back";
+    }
 
-    $("#authDescription").textContent =
-        "Đăng nhập để tiếp tục mua sắm.";
+    if ($("#authDescription")) {
+        $("#authDescription").textContent =
+            "Đăng nhập để tiếp tục mua sắm.";
+    }
 
-    $("#loginForm").classList.remove("hidden");
-
-    $("#registerLink").classList.remove("hidden");
+    $("#loginForm")?.classList.remove("hidden");
+    $("#registerLink")?.classList.remove("hidden");
 }
 
-
-// Hiển thị form đăng ký
 function showRegisterForm() {
     hideAuthForms();
 
-    $("#authTitle").textContent = "Create account";
+    if ($("#authTitle")) {
+        $("#authTitle").textContent = "Create account";
+    }
 
-    $("#authDescription").textContent =
-        "Tạo tài khoản MakeupStore Beauty của bạn.";
+    if ($("#authDescription")) {
+        $("#authDescription").textContent =
+            "Tạo tài khoản MakeupStore Beauty của bạn.";
+    }
 
-    $("#registerForm").classList.remove("hidden");
-
-    $("#backToLogin").classList.remove("hidden");
+    $("#registerForm")?.classList.remove("hidden");
+    $("#backToLogin")?.classList.remove("hidden");
 }
 
-
-// Hiển thị form xác minh OTP
 function showVerifyForm(email) {
     hideAuthForms();
 
     state.pendingEmail = email;
 
-    $("#authTitle").textContent = "Verify your email";
+    if ($("#authTitle")) {
+        $("#authTitle").textContent = "Verify your email";
+    }
 
-    $("#authDescription").textContent =
-        "Kiểm tra Gmail và nhập mã xác minh gồm 6 chữ số.";
+    if ($("#authDescription")) {
+        $("#authDescription").textContent =
+            "Kiểm tra Gmail và nhập mã xác minh gồm 6 chữ số.";
+    }
 
-    $("#verifyEmail").value = email;
+    if ($("#verifyEmail")) {
+        $("#verifyEmail").value = email;
+    }
 
-    $("#verifyEmailText").textContent = email;
+    if ($("#verifyEmailText")) {
+        $("#verifyEmailText").textContent = email;
+    }
 
-    $("#verifyForm").classList.remove("hidden");
+    if ($("#verifyOtp")) {
+        $("#verifyOtp").value = "";
+    }
 
-    $("#backToLogin").classList.remove("hidden");
+    $("#verifyForm")?.classList.remove("hidden");
+    $("#backToLogin")?.classList.remove("hidden");
 
-    $("#verifyOtp").value = "";
+    startOtpCountdown();
 
-    $("#verifyOtp").focus();
+    $("#verifyOtp")?.focus();
 }
 
-
 // Mở cửa sổ tài khoản
-$("#accountBtn").addEventListener("click", () => {
-
-    if (state.token && state.user) {
+$("#accountBtn")?.addEventListener("click", () => {
+    if (state.user) {
         const logout = confirm(
             `Bạn đang đăng nhập với tài khoản ${getUserName(state.user)}.\nBạn có muốn đăng xuất không?`
         );
@@ -889,38 +1014,35 @@ $("#accountBtn").addEventListener("click", () => {
     }
 
     showLoginForm();
-
     openModal("authModal");
 
-    $("#loginInput").focus();
+    $("#loginInput")?.focus();
 });
 
-
 // Chuyển sang đăng ký
-$("#showRegister").addEventListener("click", (event) => {
+$("#showRegister")?.addEventListener("click", (event) => {
     event.preventDefault();
 
     showRegisterForm();
 
-    $("#registerFullName").focus();
+    $("#registerFullName")?.focus();
 });
 
-
 // Chuyển về đăng nhập
-$("#showLogin").addEventListener("click", (event) => {
+$("#showLogin")?.addEventListener("click", (event) => {
     event.preventDefault();
 
     showLoginForm();
 
-    $("#loginInput").focus();
+    $("#loginInput")?.focus();
 });
 
-
 /* =====================================================
-   9. ĐĂNG KÝ TÀI KHOẢN BẰNG GMAIL
+   13. ĐĂNG KÝ BẰNG GMAIL
+   Không sử dụng số điện thoại
 ===================================================== */
 
-$("#registerForm").addEventListener("submit", async (event) => {
+$("#registerForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const form = event.currentTarget;
@@ -930,7 +1052,6 @@ $("#registerForm").addEventListener("submit", async (event) => {
     );
 
     const fullName = (formData.fullName || "").trim();
-
     const username = (formData.username || "").trim();
 
     const email = (formData.email || "")
@@ -938,62 +1059,43 @@ $("#registerForm").addEventListener("submit", async (event) => {
         .toLowerCase();
 
     const password = formData.password || "";
-
     const confirmPassword = formData.confirmPassword || "";
 
-
-    // Kiểm tra họ tên
     if (!fullName) {
         return toast("Vui lòng nhập họ và tên.");
     }
 
-
-    // Kiểm tra username
     if (username.length < 3 || username.length > 30) {
         return toast("Tên đăng nhập phải từ 3 đến 30 ký tự.");
     }
 
-
-    // Kiểm tra Gmail
     if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(email)) {
         return toast("Vui lòng sử dụng địa chỉ Gmail hợp lệ.");
     }
 
-
-    // Kiểm tra mật khẩu
-    if (password.length < 8) {
-        return toast("Mật khẩu phải có ít nhất 8 ký tự.");
+    if (password.length < 8 || password.length > 128) {
+        return toast("Mật khẩu phải từ 8 đến 128 ký tự.");
     }
 
-
-    // Kiểm tra xác nhận mật khẩu
     if (password !== confirmPassword) {
         return toast("Mật khẩu xác nhận không khớp.");
     }
-
 
     const submitButton = form.querySelector(
         'button[type="submit"]'
     );
 
     submitButton.disabled = true;
-
     submitButton.textContent = "ĐANG GỬI MÃ OTP...";
-
 
     try {
         /*
-            Không gửi:
-            - phone
-            - confirmPassword
-
-            Chỉ gửi:
-            - fullName
-            - username
-            - email
-            - password
-        */
-
+         * Không gửi phone.
+         * Không gửi confirmPassword.
+         *
+         * Backend nhận:
+         * fullName, username, email, password
+         */
         const payload = {
             fullName,
             username,
@@ -1003,7 +1105,6 @@ $("#registerForm").addEventListener("submit", async (event) => {
 
         const result = await api(AUTH_API.register, {
             method: "POST",
-
             body: JSON.stringify(payload)
         });
 
@@ -1014,7 +1115,8 @@ $("#registerForm").addEventListener("submit", async (event) => {
             data.user?.email ||
             email;
 
-        // Chuyển sang form OTP
+        // Chỉ chuyển sang xác minh OTP.
+        // Chưa đăng nhập ở bước này.
         showVerifyForm(verificationEmail);
 
         toast(
@@ -1023,24 +1125,21 @@ $("#registerForm").addEventListener("submit", async (event) => {
         );
 
     } catch (error) {
-        console.error("Register error:", error);
-
+        console.error("REGISTER ERROR:", error);
         toast(error.message);
 
     } finally {
         submitButton.disabled = false;
-
         submitButton.textContent =
             "ĐĂNG KÝ VÀ GỬI MÃ XÁC MINH";
     }
 });
 
-
 /* =====================================================
-   10. XÁC MINH EMAIL BẰNG OTP
+   14. XÁC MINH EMAIL BẰNG OTP
 ===================================================== */
 
-$("#verifyForm").addEventListener("submit", async (event) => {
+$("#verifyForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const form = event.currentTarget;
@@ -1057,32 +1156,24 @@ $("#verifyForm").addEventListener("submit", async (event) => {
 
     const otp = String(formData.otp || "").trim();
 
-
-    // Kiểm tra email
     if (!email) {
         return toast("Không tìm thấy Gmail cần xác minh.");
     }
 
-
-    // Kiểm tra OTP
     if (!/^[0-9]{6}$/.test(otp)) {
         return toast("Mã OTP phải gồm đúng 6 chữ số.");
     }
-
 
     const submitButton = form.querySelector(
         'button[type="submit"]'
     );
 
     submitButton.disabled = true;
-
     submitButton.textContent = "ĐANG XÁC MINH...";
-
 
     try {
         const result = await api(AUTH_API.verify, {
             method: "POST",
-
             body: JSON.stringify({
                 email,
                 otp
@@ -1096,87 +1187,78 @@ $("#verifyForm").addEventListener("submit", async (event) => {
             "Xác minh Gmail thành công. Bạn có thể đăng nhập."
         );
 
+        stopOtpCountdown();
 
-        // Không tự động đăng nhập.
-        // Người dùng đăng nhập bằng Gmail và mật khẩu vừa tạo.
-
-        $("#loginForm").reset();
-
-        $("#registerForm").reset();
-
-        $("#verifyForm").reset();
+        $("#loginForm")?.reset();
+        $("#registerForm")?.reset();
+        $("#verifyForm")?.reset();
 
         state.pendingEmail = "";
 
+        // Chuyển về đăng nhập
         showLoginForm();
 
-        $("#loginInput").value = email;
+        // Điền sẵn Gmail vừa xác minh
+        if ($("#loginInput")) {
+            $("#loginInput").value = email;
+        }
 
-        $("#loginPassword").focus();
+        $("#loginPassword")?.focus();
 
     } catch (error) {
-        console.error("OTP verification error:", error);
-
+        console.error("OTP VERIFICATION ERROR:", error);
         toast(error.message);
 
     } finally {
         submitButton.disabled = false;
-
         submitButton.textContent =
             "XÁC MINH VÀ TẠO TÀI KHOẢN";
     }
 });
 
-
 /* =====================================================
-   11. ĐĂNG NHẬP VÀ ĐĂNG XUẤT
+   15. ĐĂNG NHẬP BẰNG GMAIL VÀ SESSION
 ===================================================== */
 
-// Lưu thông tin người dùng
 function setUser(result) {
     const data = unwrapResult(result);
 
-    const token =
-        data.token ||
-        data.accessToken ||
-        data.access_token;
-
     const user = data.user || data.account;
 
-    if (!token || !user) {
+    if (!user) {
         throw new Error(
-            "Backend chưa trả về token hoặc thông tin người dùng."
+            "Backend chưa trả về thông tin người dùng."
         );
     }
 
-    state.token = token;
-
     state.user = user;
-
-    localStorage.setItem("ms_token", token);
 
     localStorage.setItem(
         "ms_user",
         JSON.stringify(user)
     );
 
+    // Không sử dụng JWT
+    localStorage.removeItem("ms_token");
+
     updateAccountButton();
 }
 
-
-// Cập nhật nút tài khoản
 function updateAccountButton() {
-    if (state.token && state.user) {
-        $("#accountBtn").textContent =
+    const accountButton = $("#accountBtn");
+
+    if (!accountButton) return;
+
+    if (state.user) {
+        accountButton.textContent =
             getUserName(state.user).split(" ")[0];
     } else {
-        $("#accountBtn").textContent = "Tài khoản";
+        accountButton.textContent = "Tài khoản";
     }
 }
 
-
 // Xử lý đăng nhập
-$("#loginForm").addEventListener("submit", async (event) => {
+$("#loginForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const form = event.currentTarget;
@@ -1191,30 +1273,24 @@ $("#loginForm").addEventListener("submit", async (event) => {
 
     const password = formData.password || "";
 
-
     if (!login || !password) {
         return toast("Vui lòng nhập Gmail và mật khẩu.");
     }
 
-
     if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(login)) {
         return toast("Vui lòng nhập địa chỉ Gmail hợp lệ.");
     }
-
 
     const submitButton = form.querySelector(
         'button[type="submit"]'
     );
 
     submitButton.disabled = true;
-
     submitButton.textContent = "ĐANG ĐĂNG NHẬP...";
-
 
     try {
         const result = await api(AUTH_API.login, {
             method: "POST",
-
             body: JSON.stringify({
                 login,
                 email: login,
@@ -1222,7 +1298,7 @@ $("#loginForm").addEventListener("submit", async (event) => {
             })
         });
 
-        // Lưu token và tài khoản
+        // Backend tạo Session và trả thông tin user
         setUser(result);
 
         form.reset();
@@ -1234,67 +1310,95 @@ $("#loginForm").addEventListener("submit", async (event) => {
         );
 
     } catch (error) {
-        console.error("Login error:", error);
-
+        console.error("LOGIN ERROR:", error);
         toast(error.message);
 
     } finally {
         submitButton.disabled = false;
-
         submitButton.textContent = "ĐĂNG NHẬP";
     }
 });
 
+/* =====================================================
+   16. KIỂM TRA SESSION VÀ ĐĂNG XUẤT
+===================================================== */
 
-// Đăng xuất
-function logoutUser() {
-    state.token = null;
-
-    state.user = null;
-
+async function checkLoginSession() {
     localStorage.removeItem("ms_token");
 
-    localStorage.removeItem("ms_user");
+    try {
+        const result = await api(AUTH_API.me);
+        const data = unwrapResult(result);
 
-    updateAccountButton();
+        state.user = data.user || null;
 
-    closeAll();
+        if (state.user) {
+            localStorage.setItem(
+                "ms_user",
+                JSON.stringify(state.user)
+            );
+        } else {
+            localStorage.removeItem("ms_user");
+        }
 
-    toast("Bạn đã đăng xuất.");
+    } catch (error) {
+        state.user = null;
+        localStorage.removeItem("ms_user");
+
+    } finally {
+        updateAccountButton();
+    }
 }
 
+async function logoutUser() {
+    try {
+        await api(AUTH_API.logout, {
+            method: "POST"
+        });
+
+    } catch (error) {
+        console.error("LOGOUT ERROR:", error);
+
+    } finally {
+        state.user = null;
+
+        localStorage.removeItem("ms_user");
+        localStorage.removeItem("ms_token");
+
+        updateAccountButton();
+
+        closeAll();
+
+        toast("Bạn đã đăng xuất.");
+    }
+}
 
 /* =====================================================
-   12. THANH TOÁN VÀ ĐẶT HÀNG
+   17. THANH TOÁN VÀ ĐẶT HÀNG MOMO
 ===================================================== */
 
 // Mở thanh toán
-$("#checkoutBtn").addEventListener("click", () => {
-
+$("#checkoutBtn")?.addEventListener("click", () => {
     if (!state.cart.length) {
         return toast("Túi hàng đang trống.");
     }
 
-    if (!state.token) {
+    if (!state.user) {
         closeAll();
 
         showLoginForm();
-
         openModal("authModal");
 
         toast("Vui lòng đăng nhập trước khi thanh toán.");
-
         return;
     }
 
     closeAll();
-
     openModal("checkoutModal");
 });
 
-
 // Tạo đơn hàng và thanh toán MoMo
-$("#checkoutForm").addEventListener("submit", async (event) => {
+$("#checkoutForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const form = event.currentTarget;
@@ -1307,16 +1411,14 @@ $("#checkoutForm").addEventListener("submit", async (event) => {
         return toast("Túi hàng đang trống.");
     }
 
-    if (!state.token) {
+    if (!state.user) {
         return toast(
             "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
         );
     }
 
     submitButton.disabled = true;
-
     submitButton.textContent = "ĐANG TẠO ĐƠN...";
-
 
     try {
         const payload = {
@@ -1330,11 +1432,9 @@ $("#checkoutForm").addEventListener("submit", async (event) => {
             }))
         };
 
-
         // Tạo đơn hàng
         const orderResult = await api("/api/orders", {
             method: "POST",
-
             body: JSON.stringify(payload)
         });
 
@@ -1346,18 +1446,14 @@ $("#checkoutForm").addEventListener("submit", async (event) => {
             orderData.id;
 
         if (!orderId) {
-            throw new Error(
-                "Không nhận được mã đơn hàng từ máy chủ."
-            );
+            throw new Error("Không nhận được mã đơn hàng.");
         }
-
 
         // Tạo thanh toán MoMo
         const paymentResult = await api(
             "/api/payments/momo/create",
             {
                 method: "POST",
-
                 body: JSON.stringify({
                     orderId
                 })
@@ -1372,45 +1468,36 @@ $("#checkoutForm").addEventListener("submit", async (event) => {
             );
         }
 
-
-        // Xóa giỏ khi đã tạo được đường dẫn thanh toán
         state.cart = [];
-
         saveCart();
 
         location.href = paymentData.payUrl;
 
     } catch (error) {
-        console.error("Checkout error:", error);
-
+        console.error("CHECKOUT ERROR:", error);
         toast(error.message);
 
     } finally {
         submitButton.disabled = false;
-
         submitButton.textContent =
             "TẠO ĐƠN & THANH TOÁN MOMO";
     }
 });
 
-
 /* =====================================================
-   13. BEAUTY AI - TRỢ LÝ TƯ VẤN MỸ PHẨM
+   18. BEAUTY AI - GEMINI
 ===================================================== */
 
 // Mở AI
-$("#aiOpen").addEventListener("click", () => {
-    $("#aiPanel").classList.add("open");
-
-    $("#chatInput").focus();
+$("#aiOpen")?.addEventListener("click", () => {
+    $("#aiPanel")?.classList.add("open");
+    $("#chatInput")?.focus();
 });
-
 
 // Đóng AI
-$("#aiClose").addEventListener("click", () => {
-    $("#aiPanel").classList.remove("open");
+$("#aiClose")?.addEventListener("click", () => {
+    $("#aiPanel")?.classList.remove("open");
 });
-
 
 // Chuẩn hóa sản phẩm AI
 function normalizeAIProduct(product) {
@@ -1443,7 +1530,6 @@ function normalizeAIProduct(product) {
     };
 }
 
-
 // Hiển thị sản phẩm AI đề xuất
 function renderAIRecommendations(products) {
     if (!Array.isArray(products) || products.length === 0) {
@@ -1451,17 +1537,13 @@ function renderAIRecommendations(products) {
     }
 
     const container = document.createElement("div");
-
     container.className = "ai-recommendations";
 
     const title = document.createElement("div");
-
     title.className = "ai-recommendations-title";
-
     title.textContent = "SẢN PHẨM ĐƯỢC GỢI Ý";
 
     container.appendChild(title);
-
 
     // Tối đa 5 sản phẩm
     products.slice(0, 5).forEach(rawProduct => {
@@ -1472,17 +1554,11 @@ function renderAIRecommendations(products) {
         }
 
         const card = document.createElement("div");
-
         card.className = "ai-recommendation-card";
 
-
-        // Hình ảnh
         const image = document.createElement("img");
-
         image.className = "ai-recommendation-image";
-
         image.src = product.image_url;
-
         image.alt = product.name;
 
         image.onerror = () => {
@@ -1490,68 +1566,41 @@ function renderAIRecommendations(products) {
             image.src = placeholder;
         };
 
-
-        // Thông tin
         const info = document.createElement("div");
-
         info.className = "ai-recommendation-info";
 
-
         const brand = document.createElement("div");
-
         brand.className = "ai-recommendation-brand";
-
         brand.textContent = product.brand_name;
 
-
         const name = document.createElement("h4");
-
         name.className = "ai-recommendation-name";
-
         name.textContent = product.name;
 
-
         const price = document.createElement("div");
-
         price.className = "ai-recommendation-price";
-
         price.textContent = money(product.price);
 
-
         const reason = document.createElement("p");
-
         reason.className = "ai-recommendation-reason";
-
         reason.textContent = product.reason;
 
-
-        // Nút chức năng
         const actions = document.createElement("div");
-
         actions.className = "ai-recommendation-actions";
 
-
         const detailButton = document.createElement("button");
-
         detailButton.type = "button";
-
         detailButton.className = "ai-detail-btn";
-
         detailButton.textContent = "XEM CHI TIẾT";
 
         detailButton.addEventListener("click", () => {
             showProduct(product.id);
         });
 
-
         const addButton = document.createElement("button");
-
         addButton.type = "button";
-
         addButton.className = "ai-add-btn";
-
         addButton.textContent = "THÊM VÀO TÚI";
-
         addButton.disabled = product.stock_quantity <= 0;
 
         if (product.stock_quantity <= 0) {
@@ -1559,27 +1608,22 @@ function renderAIRecommendations(products) {
         }
 
         addButton.addEventListener("click", () => {
+            if (product.stock_quantity <= 0) return;
+
             addCart(product);
 
-            if (product.stock_quantity > 0) {
-                addButton.textContent = "ĐÃ THÊM";
+            addButton.textContent = "ĐÃ THÊM";
 
-                setTimeout(() => {
-                    addButton.textContent = "THÊM VÀO TÚI";
-                }, 1500);
-            }
+            setTimeout(() => {
+                addButton.textContent = "THÊM VÀO TÚI";
+            }, 1500);
         });
 
-
-        // Ghép giao diện
         actions.appendChild(detailButton);
-
         actions.appendChild(addButton);
 
         info.appendChild(brand);
-
         info.appendChild(name);
-
         info.appendChild(price);
 
         if (product.reason) {
@@ -1589,51 +1633,43 @@ function renderAIRecommendations(products) {
         info.appendChild(actions);
 
         card.appendChild(image);
-
         card.appendChild(info);
 
         container.appendChild(card);
     });
 
-
-    // Chỉ hiển thị nếu có sản phẩm hợp lệ
     if (container.querySelector(".ai-recommendation-card")) {
-        $("#chatMessages").appendChild(container);
+        $("#chatMessages")?.appendChild(container);
     }
 }
 
-
 // Gửi tin nhắn đến AI
-$("#chatForm").addEventListener("submit", async (event) => {
+$("#chatForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    const message = $("#chatInput").value.trim();
+    const message = $("#chatInput")?.value.trim();
 
     if (!message) return;
 
+    const chatMessages = $("#chatMessages");
+
+    if (!chatMessages) return;
 
     // Tin nhắn người dùng
     const userMessage = document.createElement("div");
-
     userMessage.className = "bubble user";
-
     userMessage.textContent = message;
 
-    $("#chatMessages").appendChild(userMessage);
-
+    chatMessages.appendChild(userMessage);
 
     $("#chatInput").value = "";
 
-
     // Trạng thái đang xử lý
     const loading = document.createElement("div");
-
     loading.className = "bubble bot";
-
     loading.textContent = "Đang suy nghĩ...";
 
-    $("#chatMessages").appendChild(loading);
-
+    chatMessages.appendChild(loading);
 
     const submitButton = event.currentTarget.querySelector(
         'button[type="submit"]'
@@ -1643,11 +1679,9 @@ $("#chatForm").addEventListener("submit", async (event) => {
 
     scrollChatToBottom();
 
-
     try {
         const result = await api("/api/ai/chat", {
             method: "POST",
-
             body: JSON.stringify({
                 message
             })
@@ -1655,14 +1689,12 @@ $("#chatForm").addEventListener("submit", async (event) => {
 
         const data = unwrapResult(result);
 
-
-        // Hiển thị câu trả lời trước
+        // Hiển thị câu trả lời
         loading.textContent =
             data.answer ||
             "Mình có thể giúp gì cho bạn?";
 
-
-        // Hiển thị sản phẩm nếu AI có đề xuất
+        // Nếu có sản phẩm thì hiển thị danh sách
         if (
             Array.isArray(data.recommendations) &&
             data.recommendations.length > 0
@@ -1671,7 +1703,7 @@ $("#chatForm").addEventListener("submit", async (event) => {
         }
 
     } catch (error) {
-        console.error("AI error:", error);
+        console.error("AI ERROR:", error);
 
         loading.textContent =
             error.message ||
@@ -1679,57 +1711,57 @@ $("#chatForm").addEventListener("submit", async (event) => {
 
     } finally {
         submitButton.disabled = false;
-
         scrollChatToBottom();
     }
 });
 
-
 /* =====================================================
-   14. KHỞI TẠO WEBSITE
+   19. KHỞI TẠO WEBSITE
 ===================================================== */
 
 async function initApp() {
     try {
-        // Kiểm tra trạng thái đăng nhập đã lưu
-        updateAccountButton();
+        // Xóa JWT cũ
+        localStorage.removeItem("ms_token");
+
+        // Kiểm tra Session
+        await checkLoginSession();
 
         // Hiển thị giỏ hàng
         renderCart();
 
-        // Mặc định mở form đăng nhập
+        // Mặc định giao diện đăng nhập
         showLoginForm();
-
 
         // Tải danh mục và thương hiệu
         try {
             await loadMeta();
         } catch (error) {
-            console.error("Load meta error:", error);
+            console.error("LOAD META ERROR:", error);
             toast("Không tải được danh mục và thương hiệu.");
         }
-
 
         // Tải sản phẩm
         await loadProducts();
 
     } catch (error) {
-        console.error("Init error:", error);
+        console.error("INIT ERROR:", error);
 
-        $("#productGrid").innerHTML = `
-            <p class="loading">
-                Không tải được dữ liệu:
-                ${escapeHtml(error.message)}.
-                Hãy kiểm tra SQL Server và cấu hình .env.
-            </p>
-        `;
+        if ($("#productGrid")) {
+            $("#productGrid").innerHTML = `
+                <p class="loading">
+                    Không tải được dữ liệu:
+                    ${escapeHtml(error.message)}.
+                    Hãy kiểm tra SQL Server và cấu hình .env.
+                </p>
+            `;
+        }
 
         toast(error.message);
     }
 }
 
-
-// Chạy website sau khi DOM đã sẵn sàng
+// Chạy website sau khi DOM sẵn sàng
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initApp);
 } else {

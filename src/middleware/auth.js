@@ -1,77 +1,90 @@
 
-/*
-=====================================================
- AUTH MIDDLEWARE - EXPRESS SESSION
+const jwt = require("jsonwebtoken");
+const { jwtSecret } = require("../config");
 
- Đã loại bỏ hoàn toàn:
- - jsonwebtoken
- - jwt.verify()
- - jwtSecret
- - Bearer Token
-
- Sử dụng:
- - req.session.user
-
- Cách sử dụng:
-
- auth()       : Bắt buộc đăng nhập
- auth(false)  : Không bắt buộc đăng nhập
-=====================================================
-*/
+// =====================================================
+// MIDDLEWARE XÁC THỰC JWT
+// =====================================================
 
 function auth(required = true) {
-
     return (req, res, next) => {
+        try {
+            const authorization = req.headers.authorization || "";
 
-        // 1. Kiểm tra Session đã được cấu hình
-        if (!req.session) {
-            console.error(
-                "AUTH ERROR: Express Session chưa được cấu hình trong server.js."
-            );
+            // Lấy Token từ Header
+            const token = authorization.startsWith("Bearer ")
+                ? authorization.slice(7).trim()
+                : null;
 
-            return res.status(500).json({
+            // Không có Token
+            if (!token) {
+                if (!required) {
+                    req.user = null;
+                    return next();
+                }
+
+                return res.status(401).json({
+                    success: false,
+                    message: "Vui lòng đăng nhập để tiếp tục."
+                });
+            }
+
+            // Kiểm tra Token
+            const decoded = jwt.verify(token, jwtSecret);
+
+            // Kiểm tra dữ liệu người dùng trong Token
+            if (!decoded.id || !decoded.email || !decoded.role) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Thông tin đăng nhập không hợp lệ."
+                });
+            }
+
+            // Lưu thông tin người dùng vào Request
+            req.user = {
+                id: decoded.id,
+                email: decoded.email,
+                role: decoded.role
+            };
+
+            next();
+
+        } catch (error) {
+            if (error.name === "TokenExpiredError") {
+                return res.status(401).json({
+                    success: false,
+                    message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+                });
+            }
+
+            return res.status(401).json({
                 success: false,
-                message: "Hệ thống xác thực chưa được cấu hình."
+                message: "Token không hợp lệ. Vui lòng đăng nhập lại."
             });
         }
-
-
-        // 2. Lấy thông tin người dùng từ Session
-        const user = req.session.user || null;
-
-
-        // 3. Nếu người dùng đã đăng nhập
-        if (user) {
-
-            // Gắn thông tin người dùng vào request
-            req.user = user;
-
-            // Cho phép tiếp tục
-            return next();
-        }
-
-
-        // 4. Nếu route không yêu cầu đăng nhập
-        if (!required) {
-
-            req.user = null;
-
-            return next();
-        }
-
-
-        // 5. Nếu bắt buộc đăng nhập nhưng chưa có Session
-        return res.status(401).json({
-            success: false,
-            message: "Vui lòng đăng nhập để tiếp tục."
-        });
-
     };
 }
 
+// =====================================================
+// MIDDLEWARE KIỂM TRA QUYỀN ADMIN
+// =====================================================
 
-// =====================================================
-// EXPORT MIDDLEWARE
-// =====================================================
+auth.admin = (req, res, next) => {
+    if (!req.user) {
+        return res.status(401).json({
+            success: false,
+            message: "Vui lòng đăng nhập."
+        });
+    }
+
+    if (String(req.user.role).toLowerCase() !== "admin") {
+        return res.status(403).json({
+            success: false,
+            message: "Bạn không có quyền truy cập chức năng này."
+        });
+    }
+
+    next();
+};
 
 module.exports = auth;

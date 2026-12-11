@@ -556,45 +556,65 @@
         </form>
 
 
-        <!-- VERIFY OTP FORM -->
-        <form id="verifyForm" class="hidden">
+        <!-- EMAIL VERIFICATION FORM -->
+<form id="verifyForm" class="hidden">
 
-            <p>
-                Mã xác minh đã được gửi đến Gmail:
-            </p>
+    <p>
+        Mã xác minh đã được gửi đến Gmail:
+    </p>
 
-            <strong id="verifyEmailText"></strong>
+    <strong id="verifyEmailText"></strong>
 
-            <input
-                id="verifyEmail"
-                name="email"
-                type="hidden"
-            >
+    <input
+        id="verifyEmail"
+        name="email"
+        type="hidden"
+    >
 
-            <label for="verifyOtp">
-                Mã xác minh OTP
-            </label>
+    <label for="verifyOtp">
+        Mã xác minh OTP
+    </label>
 
-            <input
-                id="verifyOtp"
-                name="otp"
-                type="text"
-                inputmode="numeric"
-                maxlength="6"
-                pattern="[0-9]{6}"
-                placeholder="Nhập mã OTP 6 số"
-                autocomplete="one-time-code"
-                required
-            >
+    <input
+        id="verifyOtp"
+        name="otp"
+        type="text"
+        inputmode="numeric"
+        maxlength="6"
+        pattern="[0-9]{6}"
+        placeholder="Nhập mã OTP 6 số"
+        autocomplete="one-time-code"
+        required
+    >
 
-            <button
-                class="button dark full"
-                type="submit"
-            >
-                XÁC MINH VÀ TẠO TÀI KHOẢN
-            </button>
+    <!-- ĐẾM NGƯỢC THỜI GIAN OTP -->
+    <p
+        id="otpCountdown"
+        class="muted"
+        aria-live="polite"
+    >
+        Mã OTP còn hiệu lực: 10:00
+    </p>
 
-        </form>
+    <!-- NÚT GỬI LẠI OTP -->
+    <button
+        id="resendOtpBtn"
+        class="button outline full hidden"
+        type="button"
+        disabled
+    >
+        GỬI LẠI MÃ OTP
+    </button>
+
+    <!-- NÚT XÁC MINH -->
+    <button
+        class="button dark full"
+        type="submit"
+    >
+        XÁC MINH VÀ TẠO TÀI KHOẢN
+    </button>
+
+</form>
 
 
         <!-- BACK TO LOGIN -->

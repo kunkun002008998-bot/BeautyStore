@@ -5,7 +5,7 @@ GO
 IF COL_LENGTH('dbo.Users', 'username') IS NULL
 BEGIN
     ALTER TABLE dbo.Users
-    ADD username NVARCHAR(50) NULL;
+    ADD username NVARCHAR(30) NULL;
 END;
 GO
 
@@ -38,7 +38,7 @@ IF OBJECT_ID('dbo.PendingRegistrations', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.PendingRegistrations (
         email NVARCHAR(255) NOT NULL PRIMARY KEY,
-        username NVARCHAR(50) NOT NULL,
+        username NVARCHAR(30) NOT NULL,
         full_name NVARCHAR(150) NOT NULL,
         password_hash NVARCHAR(255) NOT NULL,
         phone NVARCHAR(30) NULL,
