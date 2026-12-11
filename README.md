@@ -31,7 +31,7 @@ Seed tạo tối đa 1.200 sản phẩm mã `MB-00001` đến `MB-01200`; có th
 npm run check
 npm run dev
 ```
-Mở http://localhost:3000
+Mở http://localhost:3001
 
 ## 6. Gemini
 Đặt `GEMINI_API_KEY` và `GEMINI_MODEL` trong `.env`. API key chỉ được sử dụng ở backend. AI lấy danh mục sản phẩm đang còn hàng từ `vw_StoreProducts` để gợi ý.
@@ -50,3 +50,4 @@ Mở http://localhost:3000
 
 ## 9. Ghi chú phạm vi
 Đây là starter project chạy được sau khi cấu hình DB và credentials. Cần bổ sung tác vụ tự động hết hạn đơn chưa thanh toán để giải phóng tồn kho, kiểm thử tích hợp, phân quyền admin, quản lý địa chỉ, hoàn/huỷ đơn, email/OTP, đánh giá sản phẩm và rà soát bảo mật trước khi vận hành thương mại thực tế.
+## dăng kí tài khoản ADMIN, code là ADMIN2026
