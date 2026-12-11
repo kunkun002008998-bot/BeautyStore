@@ -19,8 +19,8 @@ function normalizeEmail(value) {
     return String(value || "").trim().toLowerCase();
 }
 
-function normalizeUsername(value) {
-    return String(value || "").trim().toLowerCase();
+function generateInternalUsername() {
+    return "user_" + crypto.randomBytes(12).toString("hex");
 }
 
 function hashOTP(otp) {
@@ -36,23 +36,22 @@ function generateOTP() {
 
 function createSession(req, user) {
     return new Promise((resolve, reject) => {
-        if (!req.session) {
-            return reject(new Error("Session chưa được cấu hình."));
-        }
-
         req.session.regenerate((error) => {
-            if (error) return reject(error);
+            if (error) {
+                return reject(error);
+            }
 
             req.session.user = {
                 id: user.id,
                 full_name: user.full_name,
-                username: user.username,
                 email: user.email,
                 role: user.role
             };
 
             req.session.save((saveError) => {
-                if (saveError) return reject(saveError);
+                if (saveError) {
+                    return reject(saveError);
+                }
 
                 resolve(req.session.user);
             });
@@ -76,97 +75,72 @@ function sendError(res, status, message) {
 // POST /api/auth/register
 // =====================================================
 
+
 router.post("/register", async (req, res) => {
     try {
         const fullName = String(req.body.fullName || "").trim();
-        const username = normalizeUsername(req.body.username);
+
         const email = normalizeEmail(req.body.email);
+
         const password = String(req.body.password || "");
+
         const confirmPassword = String(
             req.body.confirmPassword || ""
         );
 
-        // Kiểm tra dữ liệu
-        if (!fullName || !username || !email || !password) {
-            return sendError(
-                res,
-                400,
-                "Vui lòng nhập đầy đủ thông tin đăng ký."
-            );
+        // Username chỉ được tạo nội bộ
+        const username = generateInternalUsername();
+
+        // Kiểm tra thông tin
+        if (!fullName || !email || !password || !confirmPassword) {
+            return res.status(400).json({
+                success: false,
+                message: "Vui lòng nhập đầy đủ thông tin đăng ký."
+            });
         }
 
         if (fullName.length > 150) {
-            return sendError(
-                res,
-                400,
-                "Họ tên không được vượt quá 150 ký tự."
-            );
+            return res.status(400).json({
+                success: false,
+                message: "Họ tên không được vượt quá 150 ký tự."
+            });
         }
 
-        if (!/^[a-z0-9_]{3,30}$/.test(username)) {
-            return sendError(
-                res,
-                400,
-                "Username phải có 3-30 ký tự, chỉ gồm chữ không dấu, số và dấu gạch dưới."
-            );
-        }
-
-        if (!isValidEmail(email)) {
-            return sendError(
-                res,
-                400,
-                "Vui lòng nhập địa chỉ Gmail hợp lệ."
-            );
+        // Chỉ chấp nhận Gmail
+        if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(email)) {
+            return res.status(400).json({
+                success: false,
+                message: "Vui lòng sử dụng địa chỉ Gmail hợp lệ."
+            });
         }
 
         if (password.length < 8 || password.length > 128) {
-            return sendError(
-                res,
-                400,
-                "Mật khẩu phải từ 8 đến 128 ký tự."
-            );
+            return res.status(400).json({
+                success: false,
+                message: "Mật khẩu phải từ 8 đến 128 ký tự."
+            });
         }
 
-        if (confirmPassword && password !== confirmPassword) {
-            return sendError(
-                res,
-                400,
-                "Mật khẩu xác nhận không khớp."
-            );
+        if (password !== confirmPassword) {
+            return res.status(400).json({
+                success: false,
+                message: "Mật khẩu xác nhận không khớp."
+            });
         }
 
-        // Kiểm tra tài khoản đã tồn tại
+        // Kiểm tra Gmail đã tồn tại
         const [existingUsers] = await db.query(
             `SELECT TOP 1 id
              FROM dbo.Users
-             WHERE LOWER(email) = ?
-                OR LOWER(username) = ?`,
-            [email, username]
+             WHERE LOWER(email) = ?`,
+            [email]
         );
 
         if (existingUsers.length > 0) {
-            return sendError(
-                res,
-                409,
-                "Gmail hoặc username đã được sử dụng."
-            );
-        }
-
-        // Kiểm tra username trong danh sách đăng ký chờ
-        const [pendingUsers] = await db.query(
-            `SELECT TOP 1 email
-             FROM dbo.PendingRegistrations
-             WHERE LOWER(username) = ?
-               AND LOWER(email) <> ?`,
-            [username, email]
-        );
-
-        if (pendingUsers.length > 0) {
-            return sendError(
-                res,
-                409,
-                "Username đang được sử dụng bởi yêu cầu đăng ký khác."
-            );
+            return res.status(409).json({
+                success: false,
+                message: "Gmail đã được sử dụng."
+            });
         }
 
         // Mã hóa mật khẩu
@@ -183,7 +157,8 @@ router.post("/register", async (req, res) => {
             [email]
         );
 
-        // Lưu thông tin đăng ký tạm thời
+        // Lưu thông tin đăng ký chờ xác minh
+        // Username được tạo tự động, không lấy từ frontend
         await db.query(
             `INSERT INTO dbo.PendingRegistrations
             (
@@ -196,13 +171,7 @@ router.post("/register", async (req, res) => {
                 attempts,
                 created_at
             )
-            VALUES
-            (
-                ?, ?, ?, ?, ?,
-                DATEADD(MINUTE, ?, SYSUTCDATETIME()),
-                0,
-                SYSUTCDATETIME()
-            )`,
+            VALUES (?, ?, ?, ?, ?, DATEADD(MINUTE, ?, SYSUTCDATETIME()), 0, SYSUTCDATETIME())`,
             [
                 email,
                 username,
@@ -213,15 +182,16 @@ router.post("/register", async (req, res) => {
             ]
         );
 
-        // Gửi OTP đến Gmail
+        // Gửi OTP
         try {
             await sendVerificationEmail(
                 email,
                 fullName,
                 otp
             );
+
         } catch (mailError) {
-            console.error("SEND EMAIL ERROR:", mailError);
+            console.error("SEND OTP ERROR:", mailError);
 
             await db.query(
                 `DELETE FROM dbo.PendingRegistrations
@@ -229,11 +199,10 @@ router.post("/register", async (req, res) => {
                 [email]
             );
 
-            return sendError(
-                res,
-                500,
-                "Không gửi được mã OTP. Vui lòng kiểm tra cấu hình Gmail."
-            );
+            return res.status(500).json({
+                success: false,
+                message: "Không gửi được email xác minh. Vui lòng thử lại."
+            });
         }
 
         return res.status(200).json({
@@ -256,6 +225,7 @@ router.post("/register", async (req, res) => {
         });
     }
 });
+
 
 // =====================================================
 // 2. XÁC MINH OTP VÀ TẠO TÀI KHOẢN
@@ -364,13 +334,13 @@ router.post("/verify-otp", async (req, res) => {
         transactionStarted = true;
 
         // Kiểm tra trùng lần cuối
-        const [existingUsers] = await connection.query(
-            `SELECT TOP 1 id
-             FROM dbo.Users
-             WHERE LOWER(email) = ?
-                OR LOWER(username) = ?`,
-            [email, pending.username]
-        );
+        // Chỉ kiểm tra Gmail
+const [existingUsers] = await connection.query(
+    `SELECT TOP 1 id
+     FROM dbo.Users
+     WHERE LOWER(email) = ?`,
+    [email]
+);
 
         if (existingUsers.length > 0) {
             await connection.rollback();
@@ -426,16 +396,15 @@ router.post("/verify-otp", async (req, res) => {
 
         // Lấy thông tin tài khoản vừa tạo
         const [createdUsers] = await db.query(
-            `SELECT TOP 1
-                id,
-                full_name,
-                username,
-                email,
-                role
-             FROM dbo.Users
-             WHERE email = ?`,
-            [email]
-        );
+    `SELECT TOP 1
+        id,
+        full_name,
+        email,
+        role
+     FROM dbo.Users
+     WHERE email = ?`,
+    [email]
+);
 
         if (!createdUsers || createdUsers.length === 0) {
             return sendError(
@@ -580,36 +549,33 @@ router.post("/resend-otp", async (req, res) => {
 // POST /api/auth/login
 // =====================================================
 
+
 router.post("/login", async (req, res) => {
     try {
-        const email = normalizeEmail(
-            req.body.email || req.body.login
-        );
+        const email = normalizeEmail(req.body.email);
 
         const password = String(req.body.password || "");
 
         if (!email || !password) {
-            return sendError(
-                res,
-                400,
-                "Vui lòng nhập Gmail và mật khẩu."
-            );
+            return res.status(400).json({
+                success: false,
+                message: "Vui lòng nhập Gmail và mật khẩu."
+            });
         }
 
-        if (!isValidEmail(email)) {
-            return sendError(
-                res,
-                400,
-                "Địa chỉ Gmail không hợp lệ."
-            );
+        if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(email)) {
+            return res.status(400).json({
+                success: false,
+                message: "Địa chỉ Gmail không hợp lệ."
+            });
         }
 
-        // Tìm tài khoản
+        // Tìm tài khoản bằng Gmail
+        // Không tìm bằng username
         const [users] = await db.query(
             `SELECT TOP 1
                 id,
                 full_name,
-                username,
                 email,
                 password_hash,
                 role,
@@ -621,31 +587,27 @@ router.post("/login", async (req, res) => {
         );
 
         if (!users || users.length === 0) {
-            return sendError(
-                res,
-                401,
-                "Gmail hoặc mật khẩu không chính xác."
-            );
+            return res.status(401).json({
+                success: false,
+                message: "Gmail hoặc mật khẩu không chính xác."
+            });
         }
 
         const user = users[0];
 
         // Kiểm tra trạng thái tài khoản
         if (!user.is_active) {
-            return sendError(
-                res,
-                403,
-                "Tài khoản của bạn đã bị khóa."
-            );
+            return res.status(403).json({
+                success: false,
+                message: "Tài khoản đã bị khóa."
+            });
         }
 
-        // Kiểm tra xác minh Gmail
         if (!user.email_verified) {
-            return sendError(
-                res,
-                403,
-                "Gmail của bạn chưa được xác minh."
-            );
+            return res.status(403).json({
+                success: false,
+                message: "Gmail chưa được xác minh."
+            });
         }
 
         // Kiểm tra mật khẩu
@@ -656,28 +618,23 @@ router.post("/login", async (req, res) => {
                 password,
                 user.password_hash
             );
-        } catch (error) {
+        } catch {
             passwordValid = false;
         }
 
         if (!passwordValid) {
-            return sendError(
-                res,
-                401,
-                "Gmail hoặc mật khẩu không chính xác."
-            );
+            return res.status(401).json({
+                success: false,
+                message: "Gmail hoặc mật khẩu không chính xác."
+            });
         }
 
         // Tạo Session
-        const sessionUser = await createSession(
-            req,
-            user
-        );
+        const sessionUser = await createSession(req, user);
 
         return res.json({
             success: true,
-            authenticated: true,
-            message: "Đăng nhập thành công!",
+            message: "Đăng nhập thành công.",
             user: sessionUser
         });
 
@@ -686,13 +643,11 @@ router.post("/login", async (req, res) => {
 
         return res.status(500).json({
             success: false,
-            message: "Không thể đăng nhập.",
-            error: process.env.NODE_ENV === "development"
-                ? error.message
-                : undefined
+            message: "Không thể đăng nhập."
         });
     }
 });
+
 
 // =====================================================
 // 5. KIỂM TRA SESSION

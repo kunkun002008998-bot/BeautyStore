@@ -108,7 +108,6 @@ function getUserName(user) {
     return (
         user?.fullName ||
         user?.full_name ||
-        user?.username ||
         user?.email ||
         "Tài khoản"
     );
@@ -1042,6 +1041,7 @@ $("#showLogin")?.addEventListener("click", (event) => {
    Không sử dụng số điện thoại
 ===================================================== */
 
+
 $("#registerForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
@@ -1052,7 +1052,6 @@ $("#registerForm")?.addEventListener("submit", async (event) => {
     );
 
     const fullName = (formData.fullName || "").trim();
-    const username = (formData.username || "").trim();
 
     const email = (formData.email || "")
         .trim()
@@ -1061,22 +1060,26 @@ $("#registerForm")?.addEventListener("submit", async (event) => {
     const password = formData.password || "";
     const confirmPassword = formData.confirmPassword || "";
 
+    // Kiểm tra họ tên
     if (!fullName) {
         return toast("Vui lòng nhập họ và tên.");
     }
 
-    if (username.length < 3 || username.length > 30) {
-        return toast("Tên đăng nhập phải từ 3 đến 30 ký tự.");
+    if (fullName.length > 150) {
+        return toast("Họ tên không được vượt quá 150 ký tự.");
     }
 
+    // Kiểm tra Gmail
     if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(email)) {
         return toast("Vui lòng sử dụng địa chỉ Gmail hợp lệ.");
     }
 
+    // Kiểm tra mật khẩu
     if (password.length < 8 || password.length > 128) {
         return toast("Mật khẩu phải từ 8 đến 128 ký tự.");
     }
 
+    // Kiểm tra xác nhận mật khẩu
     if (password !== confirmPassword) {
         return toast("Mật khẩu xác nhận không khớp.");
     }
@@ -1085,22 +1088,19 @@ $("#registerForm")?.addEventListener("submit", async (event) => {
         'button[type="submit"]'
     );
 
-    submitButton.disabled = true;
-    submitButton.textContent = "ĐANG GỬI MÃ OTP...";
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.textContent = "ĐANG GỬI MÃ OTP...";
+    }
 
     try {
-        /*
-         * Không gửi phone.
-         * Không gửi confirmPassword.
-         *
-         * Backend nhận:
-         * fullName, username, email, password
-         */
+        // Không gửi username
+        // Không gửi phone
         const payload = {
             fullName,
-            username,
             email,
-            password
+            password,
+            confirmPassword
         };
 
         const result = await api(AUTH_API.register, {
@@ -1115,8 +1115,7 @@ $("#registerForm")?.addEventListener("submit", async (event) => {
             data.user?.email ||
             email;
 
-        // Chỉ chuyển sang xác minh OTP.
-        // Chưa đăng nhập ở bước này.
+        // Chuyển sang màn hình nhập OTP
         showVerifyForm(verificationEmail);
 
         toast(
@@ -1126,14 +1125,17 @@ $("#registerForm")?.addEventListener("submit", async (event) => {
 
     } catch (error) {
         console.error("REGISTER ERROR:", error);
-        toast(error.message);
+        toast(error.message || "Đăng ký thất bại.");
 
     } finally {
-        submitButton.disabled = false;
-        submitButton.textContent =
-            "ĐĂNG KÝ VÀ GỬI MÃ XÁC MINH";
+        if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent =
+                "ĐĂNG KÝ VÀ GỬI MÃ XÁC MINH";
+        }
     }
 });
+
 
 /* =====================================================
    14. XÁC MINH EMAIL BẰNG OTP
@@ -1258,6 +1260,7 @@ function updateAccountButton() {
 }
 
 // Xử lý đăng nhập
+
 $("#loginForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
@@ -1267,17 +1270,17 @@ $("#loginForm")?.addEventListener("submit", async (event) => {
         new FormData(form)
     );
 
-    const login = (formData.login || "")
+    const email = (formData.email || "")
         .trim()
         .toLowerCase();
 
     const password = formData.password || "";
 
-    if (!login || !password) {
+    if (!email || !password) {
         return toast("Vui lòng nhập Gmail và mật khẩu.");
     }
 
-    if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(login)) {
+    if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(email)) {
         return toast("Vui lòng nhập địa chỉ Gmail hợp lệ.");
     }
 
@@ -1292,13 +1295,12 @@ $("#loginForm")?.addEventListener("submit", async (event) => {
         const result = await api(AUTH_API.login, {
             method: "POST",
             body: JSON.stringify({
-                login,
-                email: login,
+                email,
                 password
             })
         });
 
-        // Backend tạo Session và trả thông tin user
+        // Backend tạo Session
         setUser(result);
 
         form.reset();
@@ -1311,13 +1313,14 @@ $("#loginForm")?.addEventListener("submit", async (event) => {
 
     } catch (error) {
         console.error("LOGIN ERROR:", error);
-        toast(error.message);
+        toast(error.message || "Đăng nhập thất bại.");
 
     } finally {
         submitButton.disabled = false;
         submitButton.textContent = "ĐĂNG NHẬP";
     }
 });
+
 
 /* =====================================================
    16. KIỂM TRA SESSION VÀ ĐĂNG XUẤT
