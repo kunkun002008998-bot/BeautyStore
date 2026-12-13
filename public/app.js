@@ -110,6 +110,17 @@ function isAdminUser(user = state.user) {
     return String(user?.role || "").toLowerCase() === "admin";
 }
 
+// Chỉ khách hàng đã đăng nhập mới được mua hàng
+function canPurchase() {
+    return Boolean(state.user) && !isAdminUser(state.user);
+}
+
+// Cập nhật trạng thái hiển thị các nút thêm vào túi
+function updatePurchaseButtons() {
+    document.querySelectorAll("[data-purchase-action]").forEach(button => {
+        button.classList.toggle("hidden", !canPurchase());
+    });
+}
 function unwrapResult(result) {
     return result?.data || result;
 }
@@ -184,12 +195,13 @@ function productCard(product) {
                 </span>
 
                 <button
-                    class="add-quick"
-                    data-add="${normalizeId(product.id)}"
-                    type="button"
-                >
-                    + THÊM VÀO TÚI
-                </button>
+    class="add-quick ${canPurchase() ? "" : "hidden"}"
+    data-add="${normalizeId(product.id)}"
+    data-purchase-action
+    type="button"
+>
+    + THÊM VÀO TÚI
+</button>
             </div>
 
             <div class="brand">
@@ -391,21 +403,23 @@ async function showProduct(id) {
                     </p>
 
                     <button
-                        class="button dark full"
-                        id="detailAdd"
-                        type="button"
-                        ${Number(product.stock_quantity) <= 0 ? "disabled" : ""}
-                    >
-                        THÊM VÀO TÚI
-                    </button>
+    class="button dark full ${canPurchase() ? "" : "hidden"}"
+    id="detailAdd"
+    data-purchase-action
+    type="button"
+    ${Number(product.stock_quantity) <= 0 ? "disabled" : ""}
+>
+    THÊM VÀO TÚI
+</button>
                 </div>
             </div>
         `;
 
         $("#detailAdd").onclick = () => {
-            addCart(product);
-            closeAll();
-        };
+    if (addCart(product)) {
+        closeAll();
+    }
+};
 
         openModal("productModal");
     } catch (error) {
@@ -423,24 +437,47 @@ function saveCart() {
 }
 
 function addCart(product) {
+
+    // Chưa đăng nhập
+    if (!state.user) {
+        setAuthRole("customer");
+        showLoginForm();
+        openModal("authModal");
+
+        toast("Vui lòng đăng nhập để thêm sản phẩm vào túi.");
+        return false;
+    }
+
+    // Tài khoản quản trị không được mua hàng
+    if (isAdminUser(state.user)) {
+        toast("Tài khoản Quản trị không sử dụng chức năng mua hàng.");
+        return false;
+    }
+
     const productId = normalizeId(product.id);
 
     if (!Number.isInteger(productId) || productId <= 0) {
-        return toast("Sản phẩm không hợp lệ.");
+        toast("Sản phẩm không hợp lệ.");
+        return false;
     }
 
     const stock = Number(product.stock_quantity ?? product.stock ?? 0);
 
     if (stock <= 0) {
-        return toast("Sản phẩm hiện đã hết hàng.");
+        toast("Sản phẩm hiện đã hết hàng.");
+        return false;
     }
 
-    const found = state.cart.find(item => normalizeId(item.id) === productId);
+    const found = state.cart.find(
+        item => normalizeId(item.id) === productId
+    );
 
     if (found) {
         if (found.quantity >= stock) {
-            return toast("Số lượng vượt quá tồn kho.");
+            toast("Số lượng vượt quá tồn kho.");
+            return false;
         }
+
         found.quantity++;
     } else {
         state.cart.push({
@@ -455,6 +492,8 @@ function addCart(product) {
 
     saveCart();
     toast("Đã thêm vào túi hàng.");
+
+    return true;
 }
 
 function renderCart() {
@@ -1062,6 +1101,7 @@ function updateAccountButton() {
     if (cartButton) {
         cartButton.classList.toggle("hidden", !state.user || admin);
     }
+    updatePurchaseButtons();
 
     if (admin) {
         $("#cartDrawer")?.classList.remove("open");
@@ -2278,19 +2318,31 @@ function renderAIRecommendations(products) {
         detailButton.addEventListener("click", () => showProduct(product.id));
 
         const addButton = document.createElement("button");
-        addButton.type = "button";
-        addButton.className = "ai-add-btn";
-        addButton.textContent = product.stock_quantity <= 0 ? "HẾT HÀNG" : "THÊM VÀO TÚI";
-        addButton.disabled = product.stock_quantity <= 0;
 
-        addButton.addEventListener("click", () => {
-            if (product.stock_quantity <= 0) return;
-            addCart(product);
-            addButton.textContent = "ĐÃ THÊM";
-            setTimeout(() => {
-                addButton.textContent = "THÊM VÀO TÚI";
-            }, 1500);
-        });
+addButton.type = "button";
+addButton.className = "ai-add-btn";
+addButton.dataset.purchaseAction = "true";
+
+addButton.textContent =
+    product.stock_quantity <= 0 ? "HẾT HÀNG" : "THÊM VÀO TÚI";
+
+addButton.disabled = product.stock_quantity <= 0;
+
+// Chỉ hiện khi khách hàng đã đăng nhập
+addButton.classList.toggle("hidden", !canPurchase());
+
+addButton.addEventListener("click", () => {
+
+    if (product.stock_quantity <= 0) return;
+
+    if (addCart(product)) {
+        addButton.textContent = "ĐÃ THÊM";
+
+        setTimeout(() => {
+            addButton.textContent = "THÊM VÀO TÚI";
+        }, 1500);
+    }
+});
 
         actions.appendChild(detailButton);
         actions.appendChild(addButton);
