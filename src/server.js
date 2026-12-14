@@ -1,6 +1,10 @@
 
 require("dotenv").config();
+const http = require("http");
+const soap = require("soap");
 
+const { storeSoapService } = require("./soap/storeService");
+const { createStoreWsdl } = require("./soap/store.wsdl");
 const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");
@@ -99,10 +103,37 @@ app.use((err, req, res, next) => {
     });
 });
 
-const PORT = process.env.PORT || 3001;
+const PORT = Number(process.env.PORT || config.port || 3001);
 
-app.listen(PORT, () => {
+const soapEndpoint =
+    `${String(config.baseUrl).replace(/\/$/, "")}/soap`;
+
+// Dùng chung HTTP server cho REST API, frontend và SOAP.
+const server = http.createServer((req, res) => {
+    const pathname = String(req.url || "").split("?")[0];
+
+    // Request SOAP do node-soap xử lý.
+    if (pathname === "/soap" || pathname.startsWith("/soap/")) {
+        return;
+    }
+
+    // Các request khác chuyển đến Express.
+    app(req, res);
+});
+
+soap.listen(
+    server,
+    "/soap",
+    storeSoapService,
+    createStoreWsdl(soapEndpoint)
+);
+
+server.listen(PORT, () => {
     console.log(
         `MakeupStore Beauty running: http://localhost:${PORT}`
+    );
+
+    console.log(
+        `SOAP Web Service: ${soapEndpoint}?wsdl`
     );
 });
