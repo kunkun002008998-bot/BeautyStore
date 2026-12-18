@@ -1,4 +1,4 @@
-﻿USE [MakeupStoreBeauty];
+USE [MakeupStoreBeauty];
 GO
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
