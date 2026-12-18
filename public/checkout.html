@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thanh toán | MakeupStore Beauty</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,400&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/checkout.css" />
+</head>
+<body>
+  <header class="co-header">
+    <a href="/" class="co-brand" aria-label="Về trang chủ">
+      <span class="co-brand-main">MAKEUPSTORE</span>
+      <span class="co-brand-sub">BEAUTY</span>
+    </a>
+    <a href="/" class="co-back-link">← Quay lại cửa hàng</a>
+  </header>
+
+  <main class="co-container">
+    <!-- Thông báo lỗi -->
+    <div id="co-alert" class="co-alert" role="alert" hidden></div>
+
+    <!-- Đang kiểm tra phiên đăng nhập -->
+    <section id="co-loading" class="co-empty">
+      <p>Đang tải thông tin thanh toán...</p>
+    </section>
+
+    <!-- Chưa đăng nhập hoặc là tài khoản Quản trị -->
+    <section id="co-auth-notice" class="co-empty" hidden>
+      <p class="co-eyebrow" id="co-auth-eyebrow">TÀI KHOẢN</p>
+      <h1 id="co-auth-title">Vui lòng đăng nhập</h1>
+      <p id="co-auth-desc">Bạn cần đăng nhập tài khoản khách hàng để tiến hành thanh toán.</p>
+      <a id="co-auth-action" href="/?open=login" class="co-btn-primary co-btn-inline">
+        ĐĂNG NHẬP NGAY
+      </a>
+    </section>
+
+    <!-- Túi hàng trống -->
+    <section id="co-empty" class="co-empty" hidden>
+      <p class="co-eyebrow">TÚI HÀNG</p>
+      <h1>Túi hàng đang trống</h1>
+      <p>Bạn chưa chọn sản phẩm nào để thanh toán.</p>
+      <a href="/" class="co-btn-primary co-btn-inline">KHÁM PHÁ SẢN PHẨM</a>
+    </section>
+
+    <!-- Màn hình quét mã QR MoMo -->
+    <section id="co-momo" class="co-momo-panel" hidden>
+      <span class="co-momo-badge">VÍ ĐIỆN TỬ MOMO</span>
+      <h1>Quét mã QR để thanh toán</h1>
+      <p class="co-momo-order">Mã đơn: <strong id="co-momo-order-id">#—</strong></p>
+      <div id="co-momo-amount" class="co-momo-amount">0 ₫</div>
+
+      <div class="co-momo-qr-box">
+        <img id="co-momo-qr-img" src="" alt="Mã QR thanh toán MoMo" />
+      </div>
+
+      <p class="co-momo-guide">
+        Mở ứng dụng <strong>MoMo</strong> trên điện thoại → chọn <strong>Quét Mã</strong> và hướng camera vào mã QR phía trên.
+      </p>
+      <p id="co-momo-timer" class="co-momo-timer">Mã QR hết hạn sau: 10:00</p>
+
+      <div id="co-momo-actions" class="co-momo-actions"></div>
+    </section>
+
+    <!-- Hoàn tất (COD / MoMo thành công / Đã hủy / Lỗi tạo QR) -->
+    <section id="co-result" class="co-success" hidden>
+      <p id="co-result-eyebrow" class="co-eyebrow">XÁC NHẬN ĐƠN HÀNG</p>
+      <h1 id="co-result-title">Đặt hàng thành công!</h1>
+      <p id="co-result-desc"></p>
+
+      <div id="co-result-meta" class="co-success-meta">
+        <div>
+          <span>Mã đơn hàng</span>
+          <strong id="co-result-order-id">—</strong>
+        </div>
+        <div>
+          <span>Phương thức</span>
+          <strong id="co-result-method">COD</strong>
+        </div>
+        <div>
+          <span>Tổng thanh toán</span>
+          <strong id="co-result-total">0 ₫</strong>
+        </div>
+      </div>
+
+      <div class="co-result-actions">
+        <a href="/?open=orders" class="co-btn-primary co-btn-inline">XEM ĐƠN HÀNG CỦA TÔI</a>
+        <a href="/" class="co-btn-secondary co-btn-inline">TIẾP TỤC MUA SẮM</a>
+      </div>
+    </section>
+
+    <!-- Bố cục chính 2 cột -->
+    <div id="co-layout" class="co-layout" hidden>
+      <section class="co-form-panel">
+        <p class="co-eyebrow">CHECKOUT</p>
+        <h1 class="co-title">Thông tin giao hàng</h1>
+        <p class="co-subtitle">
+          Tổng thanh toán: <strong id="co-subtitle-total">0 ₫</strong>
+          (<span id="co-subtitle-count">0</span> sản phẩm)
+        </p>
+
+        <form id="checkoutForm" novalidate>
+          <div class="co-field">
+            <label for="shippingName">Họ và tên người nhận</label>
+            <input
+              id="shippingName"
+              name="shippingName"
+              type="text"
+              maxlength="150"
+              placeholder="Nguyễn Văn A"
+              autocomplete="name"
+              required
+            />
+          </div>
+
+          <div class="co-field">
+            <label for="shippingPhone">Số điện thoại nhận hàng</label>
+            <input
+              id="shippingPhone"
+              name="shippingPhone"
+              type="tel"
+              maxlength="30"
+              placeholder="0901234567"
+              autocomplete="tel"
+              required
+            />
+          </div>
+
+          <div class="co-field">
+            <label for="shippingAddress">Địa chỉ giao hàng</label>
+            <textarea
+              id="shippingAddress"
+              name="shippingAddress"
+              rows="3"
+              maxlength="500"
+              placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành"
+              autocomplete="street-address"
+              required
+            ></textarea>
+          </div>
+
+          <fieldset class="co-payment-group">
+            <legend class="co-section-label">Phương thức thanh toán</legend>
+
+            <label class="co-radio-card is-selected" data-payment-card="cod">
+              <input type="radio" name="paymentMethod" value="cod" checked />
+              <div class="co-radio-body">
+                <strong>Thanh toán khi nhận hàng (COD)</strong>
+                <span>Kiểm tra và thanh toán tiền mặt trực tiếp cho nhân viên giao hàng.</span>
+              </div>
+            </label>
+
+            <label class="co-radio-card" data-payment-card="momo">
+              <input type="radio" name="paymentMethod" value="momo" />
+              <div class="co-radio-body">
+                <strong class="co-momo-text">Thanh toán qua mã QR MoMo</strong>
+                <span>Quét mã QR bằng ứng dụng Ví MoMo để thanh toán trực tuyến.</span>
+              </div>
+            </label>
+          </fieldset>
+
+          <button id="checkoutSubmitBtn" type="submit" class="co-btn-primary">
+            ĐẶT HÀNG COD
+          </button>
+        </form>
+      </section>
+
+      <aside class="co-summary-panel" aria-label="Tóm tắt đơn hàng">
+        <div class="co-summary-head">
+          <h2 class="co-summary-title">Đơn hàng của bạn</h2>
+          <a href="/?open=cart" class="co-edit-cart">Sửa túi hàng</a>
+        </div>
+
+        <div id="co-items" class="co-items"></div>
+
+        <div class="co-totals">
+          <div class="co-total-row">
+            <span>Tạm tính</span>
+            <span id="co-subtotal">0 ₫</span>
+          </div>
+          <div class="co-total-row">
+            <span>Phí vận chuyển</span>
+            <span>Miễn phí</span>
+          </div>
+          <div class="co-total-row co-total-grand">
+            <span>Tổng thanh toán</span>
+            <strong id="co-grand-total">0 ₫</strong>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/checkout.js"></script>
+</body>
+</html>

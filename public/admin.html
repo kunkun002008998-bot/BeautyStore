@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản trị | MakeupStore Beauty</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+<body>
+  <header class="ad-header">
+    <div class="ad-header-left">
+      <a href="/admin.html" class="ad-brand" aria-label="Trang quản trị">
+        <span class="ad-brand-main">MAKEUPSTORE</span>
+        <span class="ad-brand-sub">BEAUTY · ADMIN</span>
+      </a>
+    </div>
+
+    <div class="ad-header-right">
+      <div id="admin-user-box" class="ad-user-box" hidden>
+        <strong id="admin-user-name">Admin</strong>
+        <span id="admin-user-email"></span>
+      </div>
+      <a href="/" class="ad-btn ad-btn-ghost">← Về cửa hàng</a>
+      <button id="btnAdminLogout" type="button" class="ad-btn ad-btn-outline" hidden>
+        Đăng xuất
+      </button>
+    </div>
+  </header>
+
+  <main class="ad-container">
+    <div id="admin-alert" class="ad-alert" role="alert" hidden></div>
+
+    <!-- Đang kiểm tra phiên -->
+    <section id="admin-loading" class="ad-state-card">
+      <p>Đang kiểm tra quyền Quản trị...</p>
+    </section>
+
+    <!-- Chưa đăng nhập hoặc không phải Admin -->
+    <section id="admin-auth-notice" class="ad-state-card" hidden>
+      <p class="ad-eyebrow" id="admin-auth-eyebrow">QUẢN TRỊ VIÊN</p>
+      <h1 id="admin-auth-title">Vui lòng đăng nhập Quản trị</h1>
+      <p id="admin-auth-desc">
+        Bạn cần đăng nhập bằng tài khoản Quản trị viên để truy cập trang này.
+      </p>
+      <a id="admin-auth-action" href="/?open=admin-login" class="ad-btn ad-btn-dark ad-btn-lg">
+        ĐĂNG NHẬP QUẢN TRỊ
+      </a>
+    </section>
+
+    <!-- Giao diện chính -->
+    <div id="admin-app" hidden>
+      <div class="ad-topbar">
+        <div>
+          <p class="ad-eyebrow">BẢNG ĐIỀU KHIỂN QUẢN TRỊ</p>
+          <h1 class="ad-page-title">Quản lý hệ thống</h1>
+        </div>
+
+        <nav class="ad-tabs" role="tablist" aria-label="Chức năng quản trị">
+          <button
+            type="button"
+            class="ad-tab is-active"
+            data-tab="orders"
+            role="tab"
+            aria-selected="true"
+          >
+            Xác nhận &amp; Quản lý đơn
+          </button>
+          <button
+            type="button"
+            class="ad-tab"
+            data-tab="revenue"
+            role="tab"
+            aria-selected="false"
+          >
+            Doanh thu &amp; Thống kê
+          </button>
+          <button
+            type="button"
+            class="ad-tab"
+            data-tab="inventory"
+            role="tab"
+            aria-selected="false"
+          >
+            Quản lý kho (CRUD)
+          </button>
+          <button
+            type="button"
+            class="ad-tab"
+            data-tab="my-orders"
+            role="tab"
+            aria-selected="false"
+          >
+            Đơn hàng của tôi
+          </button>
+        </nav>
+      </div>
+
+      <!-- TAB 1: QUẢN LÝ ĐƠN HÀNG -->
+      <section id="tab-orders" class="ad-panel">
+        <div class="ad-kpis ad-kpis-5">
+          <article class="ad-kpi is-revenue">
+            <span>Doanh thu thực thu</span>
+            <strong id="ord-kpi-revenue">0 ₫</strong>
+            <small id="ord-kpi-revenue-sub">Đơn đã thanh toán</small>
+          </article>
+          <article class="ad-kpi">
+            <span>Tổng đơn hàng</span>
+            <strong id="ord-kpi-total">0</strong>
+          </article>
+          <article class="ad-kpi is-warn">
+            <span>Chờ xác nhận</span>
+            <strong id="ord-kpi-pending">0</strong>
+          </article>
+          <article class="ad-kpi is-ok">
+            <span>Đã thanh toán</span>
+            <strong id="ord-kpi-paid">0</strong>
+          </article>
+          <article class="ad-kpi">
+            <span>Đã giao thành công</span>
+            <strong id="ord-kpi-delivered">0</strong>
+          </article>
+        </div>
+
+        <div class="ad-toolbar">
+          <div id="ord-filter-bar" class="ad-filter-bar"></div>
+          <div class="ad-search-row">
+            <input
+              id="ord-search"
+              type="search"
+              class="ad-input"
+              placeholder="Tìm mã đơn, tên khách, email, SĐT người nhận..."
+            />
+            <button id="ord-reload" type="button" class="ad-btn ad-btn-outline">
+              ↻ Làm mới
+            </button>
+          </div>
+        </div>
+
+        <div id="ord-count-info" class="ad-meta-info"></div>
+        <div id="ord-list" class="ad-order-list"></div>
+        <div id="ord-pagination" class="ad-pagination"></div>
+      </section>
+
+      <!-- TAB 2: DOANH THU & THỐNG KÊ -->
+      <section id="tab-revenue" class="ad-panel" hidden>
+        <div class="ad-toolbar">
+          <div class="ad-rev-controls">
+            <div id="rev-period-bar" class="ad-filter-bar">
+              <span class="ad-filter-label">Khoảng thời gian:</span>
+              <button type="button" class="ad-chip is-active" data-rev-period="all">Tất cả</button>
+              <button type="button" class="ad-chip" data-rev-period="7d">7 ngày</button>
+              <button type="button" class="ad-chip" data-rev-period="30d">30 ngày</button>
+              <button type="button" class="ad-chip" data-rev-period="month">Tháng này</button>
+              <button type="button" class="ad-chip" data-rev-period="year">Năm nay</button>
+            </div>
+
+            <div class="ad-rev-selects">
+              <select id="rev-basis" class="ad-select" aria-label="Cơ sở tính doanh thu">
+                <option value="paid">Tính: Đã thanh toán (Chưa hủy)</option>
+                <option value="valid">Tính: Tất cả đơn hợp lệ (Chưa hủy)</option>
+                <option value="delivered">Tính: Chỉ đơn đã giao thành công</option>
+              </select>
+              <select id="rev-group" class="ad-select" aria-label="Gom nhóm biểu đồ">
+                <option value="auto">Biểu đồ: Tự động</option>
+                <option value="day">Biểu đồ: Theo ngày</option>
+                <option value="month">Biểu đồ: Theo tháng</option>
+              </select>
+              <button id="rev-reload" type="button" class="ad-btn ad-btn-outline">
+                ↻ Làm mới
+              </button>
+              <button id="rev-export-csv" type="button" class="ad-btn ad-btn-dark">
+                ↓ Xuất CSV
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="rev-note" class="ad-info-banner" hidden></div>
+
+        <div class="ad-kpis">
+          <article class="ad-kpi is-revenue">
+            <span id="rev-kpi-main-label">Doanh thu thực thu</span>
+            <strong id="rev-kpi-main">0 ₫</strong>
+            <small id="rev-kpi-main-sub">0 đơn hàng</small>
+          </article>
+          <article class="ad-kpi is-warn">
+            <span>Chờ thanh toán</span>
+            <strong id="rev-kpi-unpaid">0 ₫</strong>
+            <small id="rev-kpi-unpaid-sub">0 đơn chưa thu tiền</small>
+          </article>
+          <article class="ad-kpi is-ok">
+            <span>Giá trị đơn TB (AOV)</span>
+            <strong id="rev-kpi-aov">0 ₫</strong>
+            <small id="rev-kpi-aov-sub">Trên mỗi đơn tính doanh thu</small>
+          </article>
+          <article class="ad-kpi is-danger">
+            <span>Giá trị đơn đã hủy</span>
+            <strong id="rev-kpi-cancelled">0 ₫</strong>
+            <small id="rev-kpi-cancelled-sub">0 đơn (0%)</small>
+          </article>
+        </div>
+
+        <section class="ad-card">
+          <div class="ad-card-head">
+            <div>
+              <h2>Biểu đồ doanh thu</h2>
+              <p id="rev-chart-subtitle">Theo các đơn hàng phù hợp bộ lọc</p>
+            </div>
+          </div>
+          <div id="rev-chart" class="ad-chart-wrap"></div>
+        </section>
+
+        <div class="ad-rev-grid-2">
+          <section class="ad-card">
+            <div class="ad-card-head">
+              <h2>Theo phương thức thanh toán</h2>
+            </div>
+            <div id="rev-by-method" class="ad-bar-list"></div>
+          </section>
+
+          <section class="ad-card">
+            <div class="ad-card-head">
+              <h2>Theo trạng thái đơn hàng</h2>
+            </div>
+            <div id="rev-by-status" class="ad-bar-list"></div>
+          </section>
+        </div>
+
+        <div class="ad-rev-grid-2">
+          <section class="ad-card">
+            <div class="ad-card-head">
+              <div>
+                <h2>Top sản phẩm bán chạy</h2>
+                <p id="rev-products-subtitle">Xếp hạng theo doanh thu ước tính</p>
+              </div>
+            </div>
+            <div class="ad-table-wrap ad-table-flat">
+              <table class="ad-table ad-table-compact">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Sản phẩm</th>
+                    <th class="ad-col-num">SL bán</th>
+                    <th class="ad-col-num">Doanh thu</th>
+                  </tr>
+                </thead>
+                <tbody id="rev-top-products"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="ad-card">
+            <div class="ad-card-head">
+              <div>
+                <h2>Top khách hàng chi tiêu</h2>
+                <p>Theo tập đơn hàng tính doanh thu</p>
+              </div>
+            </div>
+            <div class="ad-table-wrap ad-table-flat">
+              <table class="ad-table ad-table-compact">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Khách hàng</th>
+                    <th class="ad-col-num">Số đơn</th>
+                    <th class="ad-col-num">Tổng chi</th>
+                  </tr>
+                </thead>
+                <tbody id="rev-top-customers"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <section class="ad-card">
+          <div class="ad-card-head">
+            <div>
+              <h2>Bảng tổng hợp doanh thu theo kỳ</h2>
+              <p>Tách riêng tiền đã thanh toán, chờ thu và đơn hủy</p>
+            </div>
+          </div>
+          <div class="ad-table-wrap ad-table-flat">
+            <table class="ad-table">
+              <thead>
+                <tr>
+                  <th>Kỳ</th>
+                  <th class="ad-col-num">Đơn hợp lệ</th>
+                  <th class="ad-col-num">Đã thanh toán</th>
+                  <th class="ad-col-num">Doanh thu thực thu</th>
+                  <th class="ad-col-num">Chờ thanh toán</th>
+                  <th class="ad-col-num">Đơn hủy / Giá trị</th>
+                </tr>
+              </thead>
+              <tbody id="rev-breakdown-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- TAB 3: QUẢN LÝ KHO (CRUD) -->
+      <section id="tab-inventory" class="ad-panel" hidden>
+        <div class="ad-kpis ad-kpis-3">
+          <article class="ad-kpi">
+            <span>Tổng mã sản phẩm</span>
+            <strong id="inv-kpi-skus">0</strong>
+          </article>
+          <article class="ad-kpi">
+            <span>Tổng số lượng tồn kho</span>
+            <strong id="inv-kpi-units">0</strong>
+          </article>
+          <article class="ad-kpi is-warn">
+            <span>Sắp hết / Hết hàng (≤ 5)</span>
+            <strong id="inv-kpi-low">0</strong>
+          </article>
+        </div>
+
+        <div class="ad-toolbar">
+          <div class="ad-search-row">
+            <input
+              id="inv-search"
+              type="search"
+              class="ad-input"
+              placeholder="Tìm tên sản phẩm, thương hiệu, danh mục..."
+            />
+            <select id="inv-stock-filter" class="ad-select" aria-label="Lọc tồn kho">
+              <option value="all">Tất cả mức tồn</option>
+              <option value="low">Sắp hết / Hết hàng (≤ 5)</option>
+              <option value="out">Hết hàng (= 0)</option>
+            </select>
+            <button id="inv-reload" type="button" class="ad-btn ad-btn-outline">
+              ↻ Làm mới
+            </button>
+            <button id="btnOpenCreateProduct" type="button" class="ad-btn ad-btn-dark">
+              + Thêm sản phẩm mới
+            </button>
+          </div>
+        </div>
+
+        <div id="inv-form-wrap" class="ad-crud-card" hidden></div>
+
+        <div id="inv-count-info" class="ad-meta-info"></div>
+
+        <div class="ad-table-wrap">
+          <table class="ad-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Sản phẩm</th>
+                <th>Danh mục / Hãng</th>
+                <th>Giá bán</th>
+                <th>Tồn kho</th>
+                <th class="ad-col-actions">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="inv-tbody"></tbody>
+          </table>
+        </div>
+
+        <div id="inv-pagination" class="ad-pagination"></div>
+      </section>
+
+      <!-- TAB 4: ĐƠN HÀNG CỦA TÔI -->
+      <section id="tab-my-orders" class="ad-panel" hidden>
+        <div id="my-orders-list" class="ad-order-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="admin-toast" class="ad-toast" role="status" aria-live="polite"></div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>
