@@ -121,6 +121,7 @@ function updatePurchaseButtons() {
         button.classList.toggle("hidden", !canPurchase());
     });
 }
+
 function unwrapResult(result) {
     return result?.data || result;
 }
@@ -195,13 +196,13 @@ function productCard(product) {
                 </span>
 
                 <button
-    class="add-quick ${canPurchase() ? "" : "hidden"}"
-    data-add="${normalizeId(product.id)}"
-    data-purchase-action
-    type="button"
->
-    + THÊM VÀO TÚI
-</button>
+                    class="add-quick ${canPurchase() ? "" : "hidden"}"
+                    data-add="${normalizeId(product.id)}"
+                    data-purchase-action
+                    type="button"
+                >
+                    + THÊM VÀO TÚI
+                </button>
             </div>
 
             <div class="brand">
@@ -403,23 +404,23 @@ async function showProduct(id) {
                     </p>
 
                     <button
-    class="button dark full ${canPurchase() ? "" : "hidden"}"
-    id="detailAdd"
-    data-purchase-action
-    type="button"
-    ${Number(product.stock_quantity) <= 0 ? "disabled" : ""}
->
-    THÊM VÀO TÚI
-</button>
+                        class="button dark full ${canPurchase() ? "" : "hidden"}"
+                        id="detailAdd"
+                        data-purchase-action
+                        type="button"
+                        ${Number(product.stock_quantity) <= 0 ? "disabled" : ""}
+                    >
+                        THÊM VÀO TÚI
+                    </button>
                 </div>
             </div>
         `;
 
         $("#detailAdd").onclick = () => {
-    if (addCart(product)) {
-        closeAll();
-    }
-};
+            if (addCart(product)) {
+                closeAll();
+            }
+        };
 
         openModal("productModal");
     } catch (error) {
@@ -437,7 +438,6 @@ function saveCart() {
 }
 
 function addCart(product) {
-
     // Chưa đăng nhập
     if (!state.user) {
         setAuthRole("customer");
@@ -634,10 +634,6 @@ $("#loadMore")?.addEventListener("click", () => {
         loadProducts(false);
     }
 });
-
-/* =====================================================
-   9. MODAL VÀ DRAWER
-===================================================== */
 
 /* =====================================================
    9. MODAL VÀ DRAWER
@@ -922,6 +918,10 @@ $("#authRoleTabs")?.addEventListener("click", (event) => {
 
 $("#accountBtn")?.addEventListener("click", () => {
     if (state.user) {
+        if (isAdminUser(state.user)) {
+            window.location.href = "/admin.html";
+            return;
+        }
         openAccountHubModal();
         return;
     }
@@ -1171,12 +1171,11 @@ $("#loginForm")?.addEventListener("submit", async (event) => {
         form.reset();
         closeAll();
 
-        if (selectedRole === "admin" && isAdminUser(state.user)) {
-            toast("Đăng nhập Quản trị thành công!");
-            openAccountHubModal();
-        } else {
-            toast("Xin chào " + getUserName(state.user) + "!");
+        if (isAdminUser(state.user)) {
+            window.location.href = "/admin.html";
+            return;
         }
+        toast("Xin chào " + getUserName(state.user) + "!");
     } catch (error) {
         console.error("LOGIN ERROR:", error);
         toast(error.message || "Đăng nhập thất bại.");
@@ -1185,6 +1184,7 @@ $("#loginForm")?.addEventListener("submit", async (event) => {
         syncAuthRoleUI();
     }
 });
+
 /* =====================================================
    16. KIỂM TRA SESSION VÀ ĐĂNG XUẤT
 ===================================================== */
@@ -1227,90 +1227,8 @@ async function logoutUser() {
 }
 
 /* =====================================================
-   17. THANH TOÁN VÀ ĐẶT HÀNG (COD & QR MOMO)
+   17. THANH TOÁN (TRANG RIÊNG /checkout.html) & QR MOMO
 ===================================================== */
-
-function ensureCheckoutModal() {
-    const existing = $("#checkoutModal");
-    if (existing && existing.querySelector('input[name="paymentMethod"]')) {
-        existing.classList.add("modal");
-        existing.classList.remove("hidden");
-        return;
-    }
-    if (existing) existing.remove();
-
-    const modalHtml = `
-        <div id="checkoutModal" class="modal">
-            <div class="modal-box" style="max-width:480px;width:92%;">
-                <button class="modal-close" data-close type="button">×</button>
-                <p class="eyebrow">CHECKOUT</p>
-                <h2>Thông tin giao hàng</h2>
-                <p id="checkoutSummaryText" style="margin-bottom:14px;color:#555;"></p>
-
-                <form id="checkoutForm" class="auth-form" style="display:flex;flex-direction:column;gap:12px;">
-                    <label style="display:flex;flex-direction:column;gap:4px;">
-                        Họ và tên người nhận
-                        <input type="text" name="shippingName" required maxlength="150" placeholder="Nguyễn Văn A" style="padding:10px;border:1px solid #ccc;">
-                    </label>
-                    <label style="display:flex;flex-direction:column;gap:4px;">
-                        Số điện thoại nhận hàng
-                        <input type="tel" name="shippingPhone" required maxlength="30" placeholder="0901234567" style="padding:10px;border:1px solid #ccc;">
-                    </label>
-                    <label style="display:flex;flex-direction:column;gap:4px;">
-                        Địa chỉ giao hàng
-                        <textarea name="shippingAddress" rows="2" required maxlength="500" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành" style="padding:10px;border:1px solid #ccc;"></textarea>
-                    </label>
-
-                    <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-                        <span style="font-weight:600;font-size:14px;">Phương thức thanh toán</span>
-
-                        <label class="pay-option" style="display:flex;align-items:flex-start;gap:10px;border:1.5px solid #222;padding:10px 12px;cursor:pointer;">
-                            <input type="radio" name="paymentMethod" value="cod" checked style="margin-top:3px;">
-                            <div>
-                                <div style="font-weight:600;">Thanh toán khi nhận hàng (COD)</div>
-                                <div style="font-size:12px;color:#666;">Kiểm tra và thanh toán tiền mặt trực tiếp cho nhân viên giao hàng.</div>
-                            </div>
-                        </label>
-
-                        <label class="pay-option" style="display:flex;align-items:flex-start;gap:10px;border:1.5px solid #ddd;padding:10px 12px;cursor:pointer;">
-                            <input type="radio" name="paymentMethod" value="momo" style="margin-top:3px;">
-                            <div>
-                                <div style="font-weight:600;color:#a50064;">Thanh toán qua mã QR MoMo</div>
-                                <div style="font-size:12px;color:#666;">Quét mã QR bằng ứng dụng Ví MoMo để thanh toán trực tuyến.</div>
-                            </div>
-                        </label>
-                    </div>
-
-                    <div id="checkoutError" style="color:#c00;font-size:13px;display:none;"></div>
-
-                    <button id="checkoutSubmitBtn" class="button dark full" type="submit" style="margin-top:6px;">
-                        ĐẶT HÀNG COD
-                    </button>
-                </form>
-            </div>
-        </div>
-    `;
-
-    document.body.insertAdjacentHTML("beforeend", modalHtml);
-
-    // Đổi viền và nhãn nút bấm theo phương thức thanh toán được chọn
-    const form = $("#checkoutForm");
-    form?.addEventListener("change", (e) => {
-        if (e.target.name !== "paymentMethod") return;
-        const isMoMo = e.target.value === "momo";
-
-        form.querySelectorAll(".pay-option").forEach(lbl => {
-            const checked = lbl.querySelector("input")?.checked;
-            lbl.style.borderColor = checked ? (isMoMo ? "#a50064" : "#222") : "#ddd";
-        });
-
-        const btn = $("#checkoutSubmitBtn");
-        if (btn) {
-            btn.textContent = isMoMo ? "TẠO ĐƠN & LẤY MÃ QR MOMO" : "ĐẶT HÀNG COD";
-            btn.style.background = isMoMo ? "#a50064" : "";
-        }
-    });
-}
 
 function openMoMoQrModal({ orderId, amount, qrCodeUrl, payUrl, mockMode }) {
     $("#momoQrModal")?.remove();
@@ -1449,37 +1367,18 @@ function openCheckoutFlow() {
 
     if (!state.user) {
         closeAll();
+        setAuthRole("customer");
         showLoginForm();
         openModal("authModal");
         toast("Vui lòng đăng nhập trước khi thanh toán.");
         return;
     }
 
-    ensureCheckoutModal();
-
-    const total = state.cart.reduce(
-        (sum, item) => sum + Number(item.price) * Number(item.quantity),
-        0
-    );
-
-    const summaryEl = $("#checkoutSummaryText");
-    if (summaryEl) {
-        summaryEl.textContent = `Tổng thanh toán: ${money(total)} (${state.cart.length} sản phẩm)`;
+    if (isAdminUser(state.user)) {
+        return toast("Tài khoản Quản trị không sử dụng chức năng mua hàng.");
     }
 
-    const errEl = $("#checkoutError");
-    if (errEl) {
-        errEl.style.display = "none";
-        errEl.textContent = "";
-    }
-
-    const nameInput = $('#checkoutForm input[name="shippingName"]');
-    if (nameInput && !nameInput.value && state.user) {
-        nameInput.value = getUserName(state.user);
-    }
-
-    closeAll();
-    openModal("checkoutModal");
+    window.location.href = "/checkout.html";
 }
 
 document.addEventListener("click", (event) => {
@@ -1500,109 +1399,6 @@ document.addEventListener("click", (event) => {
     }
 });
 
-// Submit form đặt hàng theo phương thức COD hoặc QR MoMo
-document.addEventListener("submit", async (event) => {
-    const form = event.target.closest("#checkoutForm");
-    if (!form) return;
-
-    event.preventDefault();
-
-    const submitButton = form.querySelector('button[type="submit"]');
-    const errEl = $("#checkoutError");
-    if (errEl) {
-        errEl.style.display = "none";
-        errEl.textContent = "";
-    }
-
-    if (!state.cart.length) {
-        return toast("Túi hàng đang trống.");
-    }
-
-    if (!state.user) {
-        return toast("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
-    }
-
-    const formData = Object.fromEntries(new FormData(form));
-    const paymentMethod = formData.paymentMethod === "momo" ? "momo" : "cod";
-
-    submitButton.disabled = true;
-    submitButton.textContent = "ĐANG TẠO ĐƠN HÀNG...";
-
-    try {
-        const payload = {
-            shippingName: String(formData.shippingName || "").trim(),
-            shippingPhone: String(formData.shippingPhone || "").trim(),
-            shippingAddress: String(formData.shippingAddress || "").trim(),
-            paymentMethod,
-            items: state.cart.map(item => ({
-                productId: item.id,
-                quantity: item.quantity
-            }))
-        };
-
-        // 1. Tạo đơn hàng trong database
-        const orderResult = await api("/api/orders", {
-            method: "POST",
-            body: JSON.stringify(payload)
-        });
-
-        const orderData = unwrapResult(orderResult);
-        const orderId = orderData.orderId || orderData.order?.id || orderData.id;
-
-        if (!orderId) {
-            throw new Error("Không nhận được mã đơn hàng.");
-        }
-
-        // 2A. Nếu chọn COD -> hoàn tất ngay, không mở MoMo
-        if (paymentMethod === "cod") {
-            state.cart = [];
-            saveCart();
-            closeAll();
-            toast("Đặt hàng COD thành công! Bạn sẽ thanh toán khi nhận hàng.");
-            openAccountHubModal();
-            return;
-        }
-
-        // 2B. Nếu chọn MoMo -> tạo mã QR thanh toán
-        submitButton.textContent = "ĐANG TẠO MÃ QR MOMO...";
-
-        const paymentResult = await api("/api/payments/momo/create", {
-            method: "POST",
-            body: JSON.stringify({ orderId })
-        });
-
-        const paymentData = unwrapResult(paymentResult);
-
-        if (!paymentData.qrCodeUrl && !paymentData.payUrl) {
-            throw new Error("Không nhận được dữ liệu mã QR MoMo.");
-        }
-
-        state.cart = [];
-        saveCart();
-
-        openMoMoQrModal({
-            orderId: paymentData.orderId || orderId,
-            amount: paymentData.amount,
-            qrCodeUrl: paymentData.qrCodeUrl,
-            payUrl: paymentData.payUrl,
-            mockMode: paymentData.mockMode
-        });
-    } catch (error) {
-        console.error("CHECKOUT ERROR:", error);
-        if (errEl) {
-            errEl.textContent = error.message;
-            errEl.style.display = "block";
-        }
-        toast(error.message);
-    } finally {
-        submitButton.disabled = false;
-        const currentMethod = form.querySelector('input[name="paymentMethod"]:checked')?.value || "cod";
-        submitButton.textContent = currentMethod === "momo"
-            ? "TẠO ĐƠN & LẤY MÃ QR MOMO"
-            : "ĐẶT HÀNG COD";
-    }
-});
-
 function handleMoMoReturn() {
     const params = new URLSearchParams(window.location.search);
     const resultCode = params.get("resultCode");
@@ -1619,12 +1415,17 @@ function handleMoMoReturn() {
 }
 
 /* =====================================================
-   18. BẢNG TÀI KHOẢN, XÁC NHẬN ĐƠN & QUẢN LÝ KHO (ADMIN)
+   18. BẢNG TÀI KHOẢN KHÁCH HÀNG (ADMIN DÙNG /admin.html)
 ===================================================== */
 
 let adminInventoryCache = [];
 
 async function openAccountHubModal() {
+    if (isAdminUser()) {
+        window.location.href = "/admin.html";
+        return;
+    }
+
     if (!$("#accountHubModal")) {
         document.body.insertAdjacentHTML("beforeend", `
             <div id="accountHubModal" class="modal">
@@ -2236,6 +2037,7 @@ function openProductCrudForm(product) {
         }
     };
 }
+
 /* =====================================================
    19. BEAUTY AI - GEMINI
 ===================================================== */
@@ -2318,31 +2120,27 @@ function renderAIRecommendations(products) {
         detailButton.addEventListener("click", () => showProduct(product.id));
 
         const addButton = document.createElement("button");
+        addButton.type = "button";
+        addButton.className = "ai-add-btn";
+        addButton.dataset.purchaseAction = "true";
+        addButton.textContent =
+            product.stock_quantity <= 0 ? "HẾT HÀNG" : "THÊM VÀO TÚI";
+        addButton.disabled = product.stock_quantity <= 0;
 
-addButton.type = "button";
-addButton.className = "ai-add-btn";
-addButton.dataset.purchaseAction = "true";
+        // Chỉ hiện khi khách hàng đã đăng nhập
+        addButton.classList.toggle("hidden", !canPurchase());
 
-addButton.textContent =
-    product.stock_quantity <= 0 ? "HẾT HÀNG" : "THÊM VÀO TÚI";
+        addButton.addEventListener("click", () => {
+            if (product.stock_quantity <= 0) return;
 
-addButton.disabled = product.stock_quantity <= 0;
+            if (addCart(product)) {
+                addButton.textContent = "ĐÃ THÊM";
 
-// Chỉ hiện khi khách hàng đã đăng nhập
-addButton.classList.toggle("hidden", !canPurchase());
-
-addButton.addEventListener("click", () => {
-
-    if (product.stock_quantity <= 0) return;
-
-    if (addCart(product)) {
-        addButton.textContent = "ĐÃ THÊM";
-
-        setTimeout(() => {
-            addButton.textContent = "THÊM VÀO TÚI";
-        }, 1500);
-    }
-});
+                setTimeout(() => {
+                    addButton.textContent = "THÊM VÀO TÚI";
+                }, 1500);
+            }
+        });
 
         actions.appendChild(detailButton);
         actions.appendChild(addButton);
@@ -2430,6 +2228,32 @@ async function initApp() {
         }
 
         await loadProducts();
+
+        const openTarget = new URLSearchParams(window.location.search).get("open");
+        if (openTarget) {
+            if (openTarget === "orders" && state.user) {
+                if (isAdminUser(state.user)) {
+                    window.location.href = "/admin.html";
+                    return;
+                }
+                openAccountHubModal();
+            } else if (openTarget === "admin-login" && !state.user) {
+                setAuthRole("admin");
+                showLoginForm();
+                openModal("authModal");
+                $("#loginInput")?.focus();
+            } else if (openTarget === "login" && !state.user) {
+                setAuthRole("customer");
+                showLoginForm();
+                openModal("authModal");
+                $("#loginInput")?.focus();
+            } else if (openTarget === "cart" && state.user && !isAdminUser(state.user)) {
+                closeAll();
+                $("#overlay")?.classList.add("show");
+                $("#cartDrawer")?.classList.add("open");
+            }
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
     } catch (error) {
         console.error("INIT ERROR:", error);
 
