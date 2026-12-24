@@ -1558,8 +1558,11 @@ function openMoMoQrModal({
             <div
                 class="modal-box"
                 style="
+                    position:relative;
                     max-width:440px;
                     width:92%;
+                    margin:0 auto;
+                    box-sizing:border-box;
                     text-align:center;
                 "
             >
@@ -1610,7 +1613,11 @@ function openMoMoQrModal({
                         display:flex;
                         justify-content:center;
                         align-items:center;
+                        width:100%;
+                        min-height:280px;
+                        margin:20px auto;
                         padding:12px;
+                        box-sizing:border-box;
                         border:2px solid #a50064;
                         border-radius:14px;
                         background:#fff;
@@ -2189,6 +2196,12 @@ async function loadOrdersToHub(
                 paymentStatus !== "paid" &&
                 orderStatus !== "cancelled";
 
+            // Khách hàng chỉ được hủy đơn còn chờ xác nhận và chưa thanh toán.
+            const canCancelOrder =
+                !isAdminView &&
+                orderStatus === "pending" &&
+                paymentStatus !== "paid";
+
             const itemsHtml =
                 Array.isArray(o.items) && o.items.length
                     ? `
@@ -2332,6 +2345,27 @@ async function loadOrdersToHub(
                                         data-pay-amount="${Number(o.total_amount) || 0}"
                                     >
                                         Thanh toán MoMo
+                                    </button>
+                                `
+                                : ""
+                        }
+
+                        ${
+                            canCancelOrder
+                                ? `
+                                    <button
+                                        type="button"
+                                        class="button"
+                                        data-cancel-order="${escapeHtml(o.id)}"
+                                        style="
+                                            padding:7px 12px;
+                                            font-size:12px;
+                                            border:1px solid #dc2626;
+                                            color:#dc2626;
+                                            background:#fff;
+                                        "
+                                    >
+                                        Hủy đơn
                                     </button>
                                 `
                                 : ""
@@ -2535,6 +2569,47 @@ async function loadOrdersToHub(
                 } finally {
                     btn.disabled = false;
                     btn.textContent = "Thanh toán MoMo";
+                }
+            };
+        });
+
+        /* ---------------------------------------------
+           KHÁCH HÀNG - HỦY ĐƠN CHƯA THANH TOÁN
+
+           Backend xác minh chủ đơn, trạng thái và thanh toán.
+        --------------------------------------------- */
+
+        content.querySelectorAll("[data-cancel-order]").forEach(btn => {
+            btn.onclick = async () => {
+                const orderId = btn.dataset.cancelOrder;
+
+                if (!confirm(
+                    "Bạn có chắc muốn hủy đơn hàng chưa thanh toán này không?"
+                )) {
+                    return;
+                }
+
+                btn.disabled = true;
+                const originalText = btn.textContent;
+                btn.textContent = "ĐANG HỦY...";
+
+                try {
+                    await api(
+                        `/api/orders/${encodeURIComponent(orderId)}/cancel`,
+                        {
+                            method: "PATCH"
+                        }
+                    );
+
+                    toast("Đã hủy đơn hàng và cập nhật lại tồn kho.");
+                    await loadOrdersToHub(false);
+                    loadProducts();
+
+                } catch (error) {
+                    console.error("CANCEL ORDER ERROR:", error);
+                    toast(error.message || "Không thể hủy đơn hàng.");
+                    btn.disabled = false;
+                    btn.textContent = originalText;
                 }
             };
         });

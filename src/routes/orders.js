@@ -285,7 +285,148 @@ router.get(
 );
 
 /* =====================================================
-   7. ADMIN - CẬP NHẬT TRẠNG THÁI ĐƠN HÀNG
+   7. KHÁCH HÀNG - HỦY ĐƠN CHƯA THANH TOÁN
+
+   PATCH /api/orders/:id/cancel
+
+   Quy tắc:
+   - Chỉ chủ đơn hàng mới được hủy.
+   - Chỉ hủy đơn đang pending.
+   - Không cho hủy đơn đã thanh toán.
+   - Hoàn tồn kho trong cùng transaction nếu đơn đã giữ hàng.
+===================================================== */
+
+router.patch(
+    "/:id/cancel",
+    auth(),
+    async (req, res, next) => {
+        let transaction;
+
+        try {
+            const orderId = String(req.params.id);
+
+            if (!isValidOrderId(orderId)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Mã đơn hàng không hợp lệ."
+                });
+            }
+
+            const pool = await getPool();
+            transaction = new sql.Transaction(pool);
+            await transaction.begin();
+
+            // Khóa bản ghi và xác minh đơn thuộc về người đang đăng nhập.
+            const orderRes = await new sql.Request(transaction)
+                .input("id", sql.UniqueIdentifier, orderId)
+                .input("userId", sql.UniqueIdentifier, req.user.id)
+                .query(`
+                    SELECT
+                        id,
+                        user_id,
+                        status,
+                        payment_status,
+                        inventory_reserved
+                    FROM dbo.Orders WITH (UPDLOCK, HOLDLOCK)
+                    WHERE id = @id
+                      AND user_id = @userId
+                `);
+
+            const order = orderRes.recordset[0];
+
+            if (!order) {
+                await transaction.rollback();
+                return res.status(404).json({
+                    success: false,
+                    message: "Không tìm thấy đơn hàng hoặc bạn không có quyền hủy đơn này."
+                });
+            }
+
+            const currentStatus = String(order.status || "")
+                .trim()
+                .toLowerCase();
+            const paymentStatus = String(order.payment_status || "")
+                .trim()
+                .toLowerCase();
+
+            if (currentStatus === "cancelled") {
+                await transaction.rollback();
+                return res.status(409).json({
+                    success: false,
+                    message: "Đơn hàng này đã được hủy trước đó."
+                });
+            }
+
+            if (currentStatus !== "pending") {
+                await transaction.rollback();
+                return res.status(409).json({
+                    success: false,
+                    message: "Chỉ có thể hủy đơn hàng đang chờ xác nhận."
+                });
+            }
+
+            if (paymentStatus === "paid") {
+                await transaction.rollback();
+                return res.status(409).json({
+                    success: false,
+                    message: "Đơn hàng đã thanh toán nên không thể hủy tại đây."
+                });
+            }
+
+            // Hoàn kho đúng một lần nếu đơn đã giữ tồn kho khi tạo.
+            if (order.inventory_reserved) {
+                await new sql.Request(transaction)
+                    .input("id", sql.UniqueIdentifier, orderId)
+                    .query(`
+                        UPDATE p
+                        SET p.stock_quantity =
+                            p.stock_quantity + items.total_quantity
+                        FROM dbo.Products p
+                        INNER JOIN (
+                            SELECT
+                                product_id,
+                                SUM(quantity) AS total_quantity
+                            FROM dbo.OrderItems
+                            WHERE order_id = @id
+                            GROUP BY product_id
+                        ) items ON items.product_id = p.id
+                    `);
+            }
+
+            await new sql.Request(transaction)
+                .input("id", sql.UniqueIdentifier, orderId)
+                .query(`
+                    UPDATE dbo.Orders
+                    SET
+                        status = 'cancelled',
+                        inventory_reserved = 0
+                    WHERE id = @id
+                `);
+
+            await transaction.commit();
+
+            return res.json({
+                success: true,
+                message: "Hủy đơn hàng thành công.",
+                id: orderId,
+                status: "cancelled"
+            });
+
+        } catch (error) {
+            if (transaction) {
+                try {
+                    await transaction.rollback();
+                } catch (rollbackError) {
+                    // Transaction có thể đã rollback hoặc commit.
+                }
+            }
+            next(error);
+        }
+    }
+);
+
+/* =====================================================
+   8. ADMIN - CẬP NHẬT TRẠNG THÁI ĐƠN HÀNG
 
    PATCH /api/orders/:id/status
 
@@ -583,7 +724,7 @@ router.patch(
 );
 
 /* =====================================================
-   8. EXPORT ROUTER
+   9. EXPORT ROUTER
 ===================================================== */
 
 module.exports = router;

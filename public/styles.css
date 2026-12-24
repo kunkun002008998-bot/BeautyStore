@@ -1677,3 +1677,55 @@ footer small {
 #authModal:not(.show) {
     pointer-events: none;
 }
+
+/* =====================================================
+   ĐƠN HÀNG CỦA TÔI - NÚT HỦY ĐƠN CHƯA THANH TOÁN
+===================================================== */
+
+#hubContent [data-cancel-order] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 7px 12px;
+    border: 1px solid #dc2626;
+    border-radius: 0;
+    background: #ffffff;
+    color: #dc2626;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s ease, color .2s ease;
+}
+
+#hubContent [data-cancel-order]:hover {
+    background: #dc2626;
+    color: #ffffff;
+}
+
+#hubContent [data-cancel-order]:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+/* MoMo: nút X nằm ở góc trên bên phải */
+#momoQrModal .modal-box {
+    position: relative !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    box-sizing: border-box !important;
+}
+
+#momoQrModal .modal-close {
+    position: absolute !important;
+    top: 0 !important;
+    right: 0 !important;
+    left: auto !important;
+    z-index: 20;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 32px;
+    height: 32px;
+    margin: 0 !important;
+    padding: 0 !important;
+}
