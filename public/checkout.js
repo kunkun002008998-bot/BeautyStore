@@ -1,552 +1,817 @@
 "use strict";
 
 (() => {
-  const CART_KEY = "ms_cart";
-  const PLACEHOLDER =
-    "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=700&q=80";
+    const CART_KEY = "ms_cart";
 
-  const $ = (selector) => document.querySelector(selector);
+    // Ảnh QR MoMo cá nhân.
+    const MOMO_QR_IMAGE = "/images/momo-receive-qr.jpg";
 
-  const money = (amount) =>
-    new Intl.NumberFormat("vi-VN", {
-      style: "currency",
-      currency: "VND",
-      maximumFractionDigits: 0
-    }).format(Number(amount) || 0);
+    const PLACEHOLDER =
+        "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=700&q=80";
 
-  const escapeHtml = (value) =>
-    String(value ?? "").replace(/[&<>"']/g, (ch) => {
-      return {
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-      }[ch];
-    });
+    const $ = (selector) => document.querySelector(selector);
 
-  const unwrapResult = (result) => result?.data || result;
+    let currentUser = null;
+    let isSubmitting = false;
 
-  const isAdminUser = (user) =>
-    String(user?.role || "").toLowerCase() === "admin";
+    const money = (amount) =>
+        new Intl.NumberFormat("vi-VN", {
+            style: "currency",
+            currency: "VND",
+            maximumFractionDigits: 0
+        }).format(Number(amount) || 0);
 
-  const readCart = () => {
-    try {
-      const raw = localStorage.getItem(CART_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  };
+    const escapeHtml = (value) =>
+        String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[ch]);
 
-  const clearCart = () => {
-    localStorage.setItem(CART_KEY, "[]");
-  };
+    const unwrapResult = (result) => result?.data || result;
 
-  async function api(url, options = {}) {
-    const headers = {
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(options.headers || {})
-    };
+    const isAdminUser = (user) =>
+        String(user?.role || "").toLowerCase() === "admin";
 
-    const response = await fetch(url, {
-      ...options,
-      headers,
-      credentials: "same-origin"
-    });
+    /* =====================================================
+       GIỎ HÀNG
+    ===================================================== */
 
-    const responseText = await response.text();
-    let data = {};
+    function readCart() {
+        try {
+            const raw = localStorage.getItem(CART_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
 
-    if (responseText) {
-      try {
-        data = JSON.parse(responseText);
-      } catch {
-        data = { message: responseText };
-      }
-    }
-
-    if (!response.ok || data.success === false) {
-      throw new Error(
-        data.message || data.error || `Lỗi máy chủ (${response.status})`
-      );
-    }
-
-    return data;
-  }
-
-  let momoPollTimer = null;
-  let momoCountdownTimer = null;
-  let currentUser = null;
-
-  function stopMoMoTimers() {
-    if (momoPollTimer) {
-      clearInterval(momoPollTimer);
-      momoPollTimer = null;
-    }
-    if (momoCountdownTimer) {
-      clearInterval(momoCountdownTimer);
-      momoCountdownTimer = null;
-    }
-  }
-
-  window.addEventListener("beforeunload", stopMoMoTimers);
-
-  function showAlert(message) {
-    const el = $("#co-alert");
-    if (!el) return;
-    if (!message) {
-      el.hidden = true;
-      el.textContent = "";
-      return;
-    }
-    el.textContent = message;
-    el.hidden = false;
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function showSection(activeId) {
-    [
-      "co-loading",
-      "co-auth-notice",
-      "co-empty",
-      "co-momo",
-      "co-result",
-      "co-layout"
-    ].forEach((id) => {
-      const el = $("#" + id);
-      if (el) el.hidden = id !== activeId;
-    });
-  }
-
-  function showResult({ eyebrow, title, description, orderId, method, total }) {
-    stopMoMoTimers();
-    showAlert("");
-
-    $("#co-result-eyebrow").textContent = eyebrow || "XÁC NHẬN ĐƠN HÀNG";
-    $("#co-result-title").textContent = title;
-    $("#co-result-desc").textContent = description || "";
-
-    const meta = $("#co-result-meta");
-    if (orderId) {
-      meta.hidden = false;
-      $("#co-result-order-id").textContent = "#" + String(orderId).slice(0, 8);
-      $("#co-result-method").textContent = method || "COD";
-      $("#co-result-total").textContent = money(total);
-    } else {
-      meta.hidden = true;
-    }
-
-    showSection("co-result");
-  }
-
-  function calcTotals(cart) {
-    const count = cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-    const total = cart.reduce(
-      (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0),
-      0
-    );
-    return { count, total };
-  }
-
-  function renderCart(cart) {
-    const { count, total } = calcTotals(cart);
-
-    $("#co-subtitle-count").textContent = String(count);
-    $("#co-subtitle-total").textContent = money(total);
-    $("#co-subtotal").textContent = money(total);
-    $("#co-grand-total").textContent = money(total);
-
-    $("#co-items").innerHTML = cart
-      .map((item) => {
-        const qty = Number(item.quantity || 0);
-        const lineTotal = Number(item.price || 0) * qty;
-        const imgSrc = item.image_url || PLACEHOLDER;
-
-        return `
-          <div class="co-item">
-            <img
-              src="${escapeHtml(imgSrc)}"
-              onerror="this.onerror=null;this.src='${PLACEHOLDER}'"
-              alt="${escapeHtml(item.name)}"
-            />
-            <div class="co-item-info">
-              <div class="co-item-brand">${escapeHtml(item.brand_name || "")}</div>
-              <div class="co-item-name">${escapeHtml(item.name)}</div>
-              <div class="co-item-qty">Số lượng: ${qty}</div>
-            </div>
-            <div class="co-item-price">${money(lineTotal)}</div>
-          </div>
-        `;
-      })
-      .join("");
-  }
-
-  function getSelectedMethod() {
-    return (
-      document.querySelector('input[name="paymentMethod"]:checked')?.value === "momo"
-        ? "momo"
-        : "cod"
-    );
-  }
-
-  function updatePaymentUI() {
-    const method = getSelectedMethod();
-    const isMoMo = method === "momo";
-
-    document.querySelectorAll("[data-payment-card]").forEach((card) => {
-      const active = card.dataset.paymentCard === method;
-      card.classList.toggle("is-selected", active && !isMoMo);
-      card.classList.toggle("is-momo-selected", active && isMoMo);
-    });
-
-    const btn = $("#checkoutSubmitBtn");
-    if (btn) {
-      btn.textContent = isMoMo ? "TẠO ĐƠN & LẤY MÃ QR MOMO" : "ĐẶT HÀNG COD";
-      btn.classList.toggle("is-momo", isMoMo);
-    }
-  }
-
-  function showMoMoPayment({ orderId, amount, qrCodeUrl, payUrl, mockMode }) {
-    stopMoMoTimers();
-    showAlert("");
-
-    const qrData = qrCodeUrl || payUrl;
-    const qrImgSrc =
-      "https://api.qrserver.com/v1/create-qr-code/?size=230x230&margin=10&data=" +
-      encodeURIComponent(qrData);
-
-    $("#co-momo-order-id").textContent = "#" + String(orderId).slice(0, 8);
-    $("#co-momo-amount").textContent = money(amount);
-    $("#co-momo-qr-img").src = qrImgSrc;
-    $("#co-momo-timer").textContent = "Mã QR hết hạn sau: 10:00";
-
-    const actions = $("#co-momo-actions");
-    if (mockMode) {
-      actions.innerHTML = `
-        <button type="button" id="btnMoMoConfirmPaid" class="co-btn-primary is-momo">
-          XÁC NHẬN ĐÃ QUÉT MÃ (SANDBOX)
-        </button>
-        <button type="button" id="btnMoMoCancelPaid" class="co-btn-secondary">
-          HỦY GIAO DỊCH
-        </button>
-      `;
-    } else {
-      actions.innerHTML = `
-        <a href="${escapeHtml(payUrl)}" target="_blank" rel="noopener" class="co-btn-primary is-momo">
-          MỞ TRANG THANH TOÁN MOMO
-        </a>
-        <a href="/?open=orders" class="co-btn-secondary">
-          XEM TRONG ĐƠN HÀNG CỦA TÔI
-        </a>
-      `;
-    }
-
-    showSection("co-momo");
-
-    // Đếm ngược 10 phút
-    let secondsLeft = 10 * 60;
-    momoCountdownTimer = setInterval(() => {
-      secondsLeft--;
-      const timerEl = $("#co-momo-timer");
-      if (!timerEl) return;
-
-      if (secondsLeft <= 0) {
-        stopMoMoTimers();
-        timerEl.textContent =
-          "Mã QR đã hết hạn. Vui lòng tạo lại giao dịch trong Đơn hàng của tôi.";
-        return;
-      }
-
-      const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
-      const ss = String(secondsLeft % 60).padStart(2, "0");
-      timerEl.textContent = `Mã QR hết hạn sau: ${mm}:${ss}`;
-    }, 1000);
-
-    // Tự động kiểm tra trạng thái thanh toán mỗi 3 giây
-    momoPollTimer = setInterval(async () => {
-      try {
-        const stRes = await api(
-          `/api/payments/momo/status/${encodeURIComponent(orderId)}`
-        );
-        const stData = unwrapResult(stRes);
-
-        if (stData.paymentStatus === "paid") {
-          showResult({
-            eyebrow: "THANH TOÁN THÀNH CÔNG",
-            title: "Đã nhận thanh toán MoMo!",
-            description:
-              "Thanh toán QR MoMo thành công. Đơn hàng của bạn đã được xác nhận và đang chuẩn bị.",
-            orderId,
-            method: "Ví MoMo",
-            total: amount
-          });
-        } else if (
-          stData.paymentStatus === "failed" ||
-          stData.status === "cancelled"
-        ) {
-          showResult({
-            eyebrow: "ĐÃ HỦY GIAO DỊCH",
-            title: "Giao dịch MoMo đã bị hủy",
-            description:
-              "Đơn hàng đã được hủy và số lượng sản phẩm đã được hoàn lại kho.",
-            orderId,
-            method: "Ví MoMo",
-            total: amount
-          });
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
         }
-      } catch {
-        // Bỏ qua lỗi mạng tạm thời
-      }
-    }, 3000);
+    }
 
-    // Nút Sandbox xác nhận / hủy
-    const confirmBtn = $("#btnMoMoConfirmPaid");
-    const cancelBtn = $("#btnMoMoCancelPaid");
+    function clearCart() {
+        localStorage.setItem(CART_KEY, "[]");
+    }
 
-    confirmBtn?.addEventListener("click", async () => {
-      confirmBtn.disabled = true;
-      if (cancelBtn) cancelBtn.disabled = true;
-      confirmBtn.textContent = "ĐANG XÁC NHẬN...";
+    function validateCart(cart) {
+        if (!Array.isArray(cart) || cart.length === 0) {
+            return false;
+        }
 
-      try {
-        await api("/api/payments/momo/mock-confirm", {
-          method: "POST",
-          body: JSON.stringify({ orderId, action: "success" })
+        return cart.every((item) => {
+            const quantity = Number(item.quantity);
+            const price = Number(item.price);
+
+            return (
+                item.id !== undefined &&
+                item.id !== null &&
+                Number.isInteger(quantity) &&
+                quantity > 0 &&
+                Number.isFinite(price) &&
+                price >= 0
+            );
         });
-        showResult({
-          eyebrow: "THANH TOÁN THÀNH CÔNG",
-          title: "Đã nhận thanh toán MoMo!",
-          description:
-            "Thanh toán QR MoMo thành công! Đơn hàng đã được xác nhận.",
-          orderId,
-          method: "Ví MoMo",
-          total: amount
+    }
+
+    /* =====================================================
+       API
+    ===================================================== */
+
+    async function api(url, options = {}) {
+        const headers = {
+            ...(options.body
+                ? { "Content-Type": "application/json" }
+                : {}),
+            ...(options.headers || {})
+        };
+
+        const response = await fetch(url, {
+            ...options,
+            headers,
+            credentials: "same-origin"
         });
-      } catch (err) {
-        showAlert(err.message);
-        confirmBtn.disabled = false;
-        if (cancelBtn) cancelBtn.disabled = false;
-        confirmBtn.textContent = "XÁC NHẬN ĐÃ QUÉT MÃ (SANDBOX)";
-      }
-    });
 
-    cancelBtn?.addEventListener("click", async () => {
-      cancelBtn.disabled = true;
-      if (confirmBtn) confirmBtn.disabled = true;
-      cancelBtn.textContent = "ĐANG HỦY...";
+        const responseText = await response.text();
 
-      try {
-        await api("/api/payments/momo/mock-confirm", {
-          method: "POST",
-          body: JSON.stringify({ orderId, action: "cancel" })
+        let data = {};
+
+        if (responseText) {
+            try {
+                data = JSON.parse(responseText);
+            } catch {
+                data = {
+                    message: responseText
+                };
+            }
+        }
+
+        if (!response.ok || data.success === false) {
+            throw new Error(
+                data.message ||
+                data.error ||
+                `Lỗi máy chủ (${response.status})`
+            );
+        }
+
+        return data;
+    }
+
+    /* =====================================================
+       HIỂN THỊ THÔNG BÁO
+    ===================================================== */
+
+    function showAlert(message) {
+        const el = $("#co-alert");
+
+        if (!el) return;
+
+        if (!message) {
+            el.hidden = true;
+            el.textContent = "";
+            return;
+        }
+
+        el.textContent = message;
+        el.hidden = false;
+
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
         });
-        showResult({
-          eyebrow: "ĐÃ HỦY GIAO DỊCH",
-          title: "Đã hủy giao dịch MoMo",
-          description:
-            "Đã hủy giao dịch và hoàn lại tồn kho sản phẩm.",
-          orderId,
-          method: "Ví MoMo",
-          total: amount
+    }
+
+    /* =====================================================
+       CHUYỂN ĐỔI MÀN HÌNH
+    ===================================================== */
+
+    function showSection(activeId) {
+        [
+            "co-loading",
+            "co-auth-notice",
+            "co-empty",
+            "co-momo",
+            "co-result",
+            "co-layout"
+        ].forEach((id) => {
+            const el = $("#" + id);
+
+            if (el) {
+                el.hidden = id !== activeId;
+            }
         });
-      } catch (err) {
-        showAlert(err.message);
-        cancelBtn.disabled = false;
-        if (confirmBtn) confirmBtn.disabled = false;
-        cancelBtn.textContent = "HỦY GIAO DỊCH";
-      }
-    });
-  }
-
-  async function initCheckout() {
-    try {
-      const result = await api("/api/auth/me");
-      const data = unwrapResult(result);
-      currentUser = data.user || null;
-    } catch {
-      currentUser = null;
     }
 
-    if (!currentUser) {
-      $("#co-auth-eyebrow").textContent = "CHƯA ĐĂNG NHẬP";
-      $("#co-auth-title").textContent = "Vui lòng đăng nhập";
-      $("#co-auth-desc").textContent =
-        "Bạn cần đăng nhập tài khoản khách hàng trước khi thanh toán.";
-      $("#co-auth-action").href = "/?open=login";
-      $("#co-auth-action").textContent = "ĐĂNG NHẬP NGAY";
-      showSection("co-auth-notice");
-      return;
+    /* =====================================================
+       MÀN HÌNH KẾT QUẢ
+    ===================================================== */
+
+    function showResult({
+        eyebrow,
+        title,
+        description,
+        orderId,
+        method,
+        total
+    }) {
+        showAlert("");
+
+        const eyebrowEl = $("#co-result-eyebrow");
+        const titleEl = $("#co-result-title");
+        const descEl = $("#co-result-desc");
+        const meta = $("#co-result-meta");
+
+        if (eyebrowEl) {
+            eyebrowEl.textContent =
+                eyebrow || "XÁC NHẬN ĐƠN HÀNG";
+        }
+
+        if (titleEl) {
+            titleEl.textContent = title || "";
+        }
+
+        if (descEl) {
+            descEl.textContent = description || "";
+        }
+
+        if (orderId && meta) {
+            meta.hidden = false;
+
+            const orderIdEl = $("#co-result-order-id");
+            const methodEl = $("#co-result-method");
+            const totalEl = $("#co-result-total");
+
+            if (orderIdEl) {
+                orderIdEl.textContent =
+                    "#" + String(orderId).slice(0, 8);
+            }
+
+            if (methodEl) {
+                methodEl.textContent = method || "COD";
+            }
+
+            if (totalEl) {
+                totalEl.textContent = money(total);
+            }
+        } else if (meta) {
+            meta.hidden = true;
+        }
+
+        showSection("co-result");
     }
 
-    if (isAdminUser(currentUser)) {
-      $("#co-auth-eyebrow").textContent = "QUẢN TRỊ VIÊN";
-      $("#co-auth-title").textContent = "Không thể đặt hàng";
-      $("#co-auth-desc").textContent =
-        "Tài khoản Quản trị không sử dụng chức năng mua hàng.";
-      $("#co-auth-action").href = "/";
-      $("#co-auth-action").textContent = "VỀ TRANG CHỦ";
-      showSection("co-auth-notice");
-      return;
+    /* =====================================================
+       TÍNH TIỀN
+    ===================================================== */
+
+    function calcTotals(cart) {
+        const count = cart.reduce(
+            (sum, item) =>
+                sum + Number(item.quantity || 0),
+            0
+        );
+
+        const total = cart.reduce(
+            (sum, item) =>
+                sum +
+                Number(item.price || 0) *
+                Number(item.quantity || 0),
+            0
+        );
+
+        return {
+            count,
+            total
+        };
     }
 
-    const cart = readCart();
-    if (!cart.length) {
-      showSection("co-empty");
-      return;
+    /* =====================================================
+       HIỂN THỊ GIỎ HÀNG
+    ===================================================== */
+
+    function renderCart(cart) {
+        const { count, total } = calcTotals(cart);
+
+        const countEl = $("#co-subtitle-count");
+        const subtitleTotalEl = $("#co-subtitle-total");
+        const subtotalEl = $("#co-subtotal");
+        const grandTotalEl = $("#co-grand-total");
+        const itemsEl = $("#co-items");
+
+        if (countEl) {
+            countEl.textContent = String(count);
+        }
+
+        if (subtitleTotalEl) {
+            subtitleTotalEl.textContent = money(total);
+        }
+
+        if (subtotalEl) {
+            subtotalEl.textContent = money(total);
+        }
+
+        if (grandTotalEl) {
+            grandTotalEl.textContent = money(total);
+        }
+
+        if (!itemsEl) return;
+
+        itemsEl.innerHTML = cart.map((item) => {
+            const qty = Number(item.quantity || 0);
+
+            const lineTotal =
+                Number(item.price || 0) * qty;
+
+            const imgSrc =
+                item.image_url || PLACEHOLDER;
+
+            return `
+                <div class="co-item">
+                    <img
+                        src="${escapeHtml(imgSrc)}"
+                        onerror="this.onerror=null;this.src='${PLACEHOLDER}'"
+                        alt="${escapeHtml(item.name)}"
+                    />
+
+                    <div class="co-item-info">
+                        <div class="co-item-brand">
+                            ${escapeHtml(item.brand_name || "")}
+                        </div>
+
+                        <div class="co-item-name">
+                            ${escapeHtml(item.name)}
+                        </div>
+
+                        <div class="co-item-qty">
+                            Số lượng: ${qty}
+                        </div>
+                    </div>
+
+                    <div class="co-item-price">
+                        ${money(lineTotal)}
+                    </div>
+                </div>
+            `;
+        }).join("");
     }
 
-    renderCart(cart);
+    /* =====================================================
+       PHƯƠNG THỨC THANH TOÁN
+    ===================================================== */
 
-    // Tự điền tên & số điện thoại nếu tài khoản có sẵn
-    const nameInput = $("#shippingName");
-    const phoneInput = $("#shippingPhone");
-    const userName = currentUser.fullName || currentUser.full_name || "";
-    if (nameInput && !nameInput.value && userName) nameInput.value = userName;
-    if (phoneInput && !phoneInput.value && currentUser.phone) {
-      phoneInput.value = currentUser.phone;
+    function getSelectedMethod() {
+        return (
+            document.querySelector(
+                'input[name="paymentMethod"]:checked'
+            )?.value === "momo"
+                ? "momo"
+                : "cod"
+        );
     }
 
-    updatePaymentUI();
-    showSection("co-layout");
-  }
+    function updatePaymentUI() {
+        const method = getSelectedMethod();
+        const isMoMo = method === "momo";
 
-  $("#checkoutForm")?.addEventListener("change", (event) => {
-    if (event.target.name === "paymentMethod") {
-      updatePaymentUI();
-    }
-  });
+        document.querySelectorAll(
+            "[data-payment-card]"
+        ).forEach((card) => {
+            const active =
+                card.dataset.paymentCard === method;
 
-  $("#checkoutForm")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    showAlert("");
+            card.classList.toggle(
+                "is-selected",
+                active && !isMoMo
+            );
 
-    const cart = readCart();
-    if (!cart.length) {
-      showSection("co-empty");
-      return;
-    }
-
-    const shippingName = $("#shippingName").value.trim();
-    const shippingPhone = $("#shippingPhone").value.trim();
-    const shippingAddress = $("#shippingAddress").value.trim();
-    const paymentMethod = getSelectedMethod();
-
-    if (!shippingName) {
-      showAlert("Vui lòng nhập họ và tên người nhận.");
-      $("#shippingName").focus();
-      return;
-    }
-    if (!shippingPhone || !/^[\d\s+\-().]{8,30}$/.test(shippingPhone)) {
-      showAlert("Vui lòng nhập số điện thoại nhận hàng hợp lệ.");
-      $("#shippingPhone").focus();
-      return;
-    }
-    if (!shippingAddress) {
-      showAlert("Vui lòng nhập địa chỉ giao hàng.");
-      $("#shippingAddress").focus();
-      return;
-    }
-
-    const submitBtn = $("#checkoutSubmitBtn");
-    submitBtn.disabled = true;
-    submitBtn.textContent = "ĐANG TẠO ĐƠN HÀNG...";
-
-    let createdOrderId = null;
-    const { total: cartTotal } = calcTotals(cart);
-
-    try {
-      const payload = {
-        shippingName,
-        shippingPhone,
-        shippingAddress,
-        paymentMethod,
-        items: cart.map((item) => ({
-          productId: item.id,
-          quantity: item.quantity
-        }))
-      };
-
-      // 1. Tạo đơn hàng
-      const orderResult = await api("/api/orders", {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
-
-      const orderData = unwrapResult(orderResult);
-      const orderId = orderData.orderId || orderData.order?.id || orderData.id;
-
-      if (!orderId) {
-        throw new Error("Không nhận được mã đơn hàng.");
-      }
-
-      createdOrderId = orderId;
-      const finalAmount =
-        orderData.totalAmount ?? orderData.order?.total_amount ?? cartTotal;
-
-      // 2A. COD -> hoàn tất ngay
-      if (paymentMethod === "cod") {
-        clearCart();
-        showResult({
-          eyebrow: "ĐẶT HÀNG THÀNH CÔNG",
-          title: "Cảm ơn bạn đã đặt hàng!",
-          description:
-            "Đặt hàng COD thành công! Bạn sẽ thanh toán tiền mặt khi nhận hàng.",
-          orderId,
-          method: "COD (Khi nhận hàng)",
-          total: finalAmount
+            card.classList.toggle(
+                "is-momo-selected",
+                active && isMoMo
+            );
         });
-        return;
-      }
 
-      // 2B. MoMo -> xóa giỏ hàng trước khi gọi tạo QR để tránh tạo đơn trùng nếu lỗi mạng
-      clearCart();
-      submitBtn.textContent = "ĐANG TẠO MÃ QR MOMO...";
+        const btn = $("#checkoutSubmitBtn");
 
-      const paymentResult = await api("/api/payments/momo/create", {
-        method: "POST",
-        body: JSON.stringify({ orderId })
-      });
+        if (btn && !isSubmitting) {
+            btn.textContent = isMoMo
+                ? "ĐẶT HÀNG & THANH TOÁN QUA MOMO"
+                : "ĐẶT HÀNG COD";
 
-      const paymentData = unwrapResult(paymentResult);
-      if (!paymentData.qrCodeUrl && !paymentData.payUrl) {
-        throw new Error("Không nhận được dữ liệu mã QR MoMo.");
-      }
-
-      showMoMoPayment({
-        orderId: paymentData.orderId || orderId,
-        amount: paymentData.amount ?? finalAmount,
-        qrCodeUrl: paymentData.qrCodeUrl,
-        payUrl: paymentData.payUrl,
-        mockMode: paymentData.mockMode
-      });
-    } catch (error) {
-      if (createdOrderId && paymentMethod === "momo") {
-        showResult({
-          eyebrow: "CHỜ THANH TOÁN MOMO",
-          title: "Đơn hàng đã được tạo",
-          description:
-            "Chưa thể khởi tạo mã QR MoMo lúc này (" +
-            error.message +
-            "). Bạn có thể bấm 'Thanh toán MoMo' trong mục Đơn hàng của tôi.",
-          orderId: createdOrderId,
-          method: "Ví MoMo",
-          total: cartTotal
-        });
-        return;
-      }
-
-      showAlert(error.message || "Không thể tạo đơn hàng.");
-    } finally {
-      submitBtn.disabled = false;
-      updatePaymentUI();
+            btn.classList.toggle("is-momo", isMoMo);
+        }
     }
-  });
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initCheckout);
-  } else {
-    initCheckout();
-  }
+    /* =====================================================
+       HIỂN THỊ QR MOMO CÁ NHÂN
+
+       Không gọi MoMo Sandbox.
+       Không tự xác nhận thanh toán.
+    ===================================================== */
+
+    function showMoMoPayment({ orderId, amount }) {
+        showAlert("");
+
+        const orderIdText =
+            "#" + String(orderId).slice(0, 8);
+
+        const orderIdEl = $("#co-momo-order-id");
+        const amountEl = $("#co-momo-amount");
+        const qrImage = $("#co-momo-qr-img");
+
+        // HTML hiện tại dùng class co-momo-pending,
+        // chưa có id co-momo-timer.
+        // Vì vậy phải lấy phần tử dự phòng bằng class.
+        const timer =
+            $("#co-momo-timer") ||
+            $(".co-momo-pending");
+
+        const transferContent =
+            $("#co-momo-transfer-content");
+
+        const actions = $("#co-momo-actions");
+
+        if (orderIdEl) {
+            orderIdEl.textContent = orderIdText;
+        }
+
+        if (amountEl) {
+            amountEl.textContent = money(amount);
+        }
+
+        if (transferContent) {
+            transferContent.textContent =
+                "MAKEUPSTORE " + String(orderId).slice(0, 8);
+        }
+
+        // Hiện màn hình QR trước khi tải ảnh.
+        showSection("co-momo");
+
+        if (timer) {
+            timer.textContent = "Đang tải mã QR MoMo...";
+        }
+
+        if (actions) {
+            actions.innerHTML = `
+                <a href="/?open=orders" class="co-btn-secondary">
+                    XEM ĐƠN HÀNG CỦA TÔI
+                </a>
+            `;
+        }
+
+        if (!qrImage) {
+            if (timer) {
+                timer.textContent =
+                    "Không tìm thấy phần tử ảnh QR trong checkout.html. " +
+                    "Vui lòng kiểm tra id co-momo-qr-img.";
+            }
+
+            console.error(
+                "Không tìm thấy #co-momo-qr-img trong checkout.html"
+            );
+
+            return;
+        }
+
+        qrImage.hidden = false;
+        qrImage.alt = "Mã QR nhận tiền MoMo";
+
+        // Xóa sự kiện cũ trước khi gắn sự kiện mới.
+        qrImage.onload = () => {
+            qrImage.hidden = false;
+
+            if (timer) {
+                timer.textContent =
+                    "Vui lòng quét mã QR bằng MoMo. " +
+                    "Kiểm tra đúng tên người nhận và số tiền trước khi chuyển khoản.";
+            };
+        };
+
+        qrImage.onerror = () => {
+            qrImage.hidden = true;
+
+            if (timer) {
+                timer.textContent =
+                    "Không tải được ảnh QR. Hãy kiểm tra file " +
+                    "public/images/momo-receive-qr.jpg và cấu hình express.static.";
+            }
+
+            console.error(
+                "Không tải được ảnh QR:",
+                MOMO_QR_IMAGE
+            );
+        };
+
+        // Tải ảnh QR từ thư mục public/images.
+        qrImage.src = MOMO_QR_IMAGE;
+    }
+
+    /* =====================================================
+       KHỞI TẠO TRANG CHECKOUT
+    ===================================================== */
+
+    async function initCheckout() {
+        showSection("co-loading");
+
+        try {
+            const result = await api("/api/auth/me");
+            const data = unwrapResult(result);
+
+            currentUser = data.user || null;
+        } catch {
+            currentUser = null;
+        }
+
+        // Chưa đăng nhập.
+        if (!currentUser) {
+            const eyebrow = $("#co-auth-eyebrow");
+            const title = $("#co-auth-title");
+            const desc = $("#co-auth-desc");
+            const action = $("#co-auth-action");
+
+            if (eyebrow) {
+                eyebrow.textContent = "CHƯA ĐĂNG NHẬP";
+            }
+
+            if (title) {
+                title.textContent = "Vui lòng đăng nhập";
+            }
+
+            if (desc) {
+                desc.textContent =
+                    "Bạn cần đăng nhập tài khoản khách hàng trước khi thanh toán.";
+            }
+
+            if (action) {
+                action.href = "/?open=login";
+                action.textContent = "ĐĂNG NHẬP NGAY";
+            }
+
+            showSection("co-auth-notice");
+            return;
+        }
+
+        // Không cho tài khoản Admin đặt hàng.
+        if (isAdminUser(currentUser)) {
+            const eyebrow = $("#co-auth-eyebrow");
+            const title = $("#co-auth-title");
+            const desc = $("#co-auth-desc");
+            const action = $("#co-auth-action");
+
+            if (eyebrow) {
+                eyebrow.textContent = "QUẢN TRỊ VIÊN";
+            }
+
+            if (title) {
+                title.textContent = "Không thể đặt hàng";
+            }
+
+            if (desc) {
+                desc.textContent =
+                    "Tài khoản Quản trị không sử dụng chức năng mua hàng.";
+            }
+
+            if (action) {
+                action.href = "/";
+                action.textContent = "VỀ TRANG CHỦ";
+            }
+
+            showSection("co-auth-notice");
+            return;
+        }
+
+        const cart = readCart();
+
+        if (!cart.length) {
+            showSection("co-empty");
+            return;
+        }
+
+        if (!validateCart(cart)) {
+            showAlert(
+                "Giỏ hàng có dữ liệu không hợp lệ. Vui lòng kiểm tra lại."
+            );
+
+            showSection("co-layout");
+            return;
+        }
+
+        renderCart(cart);
+
+        const nameInput = $("#shippingName");
+        const phoneInput = $("#shippingPhone");
+
+        const userName =
+            currentUser.fullName ||
+            currentUser.full_name ||
+            "";
+
+        if (
+            nameInput &&
+            !nameInput.value &&
+            userName
+        ) {
+            nameInput.value = userName;
+        }
+
+        if (
+            phoneInput &&
+            !phoneInput.value &&
+            currentUser.phone
+        ) {
+            phoneInput.value = currentUser.phone;
+        }
+
+        updatePaymentUI();
+
+        showSection("co-layout");
+    }
+
+    /* =====================================================
+       ĐỔI PHƯƠNG THỨC THANH TOÁN
+    ===================================================== */
+
+    $("#checkoutForm")?.addEventListener(
+        "change",
+        (event) => {
+            if (event.target.name === "paymentMethod") {
+                updatePaymentUI();
+            }
+        }
+    );
+
+    /* =====================================================
+       GỬI ĐƠN HÀNG
+    ===================================================== */
+
+    $("#checkoutForm")?.addEventListener(
+        "submit",
+        async (event) => {
+            event.preventDefault();
+
+            if (isSubmitting) return;
+
+            showAlert("");
+
+            if (!currentUser) {
+                showAlert(
+                    "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+                );
+                return;
+            }
+
+            const cart = readCart();
+
+            if (!cart.length) {
+                showSection("co-empty");
+                return;
+            }
+
+            if (!validateCart(cart)) {
+                showAlert(
+                    "Giỏ hàng không hợp lệ. Vui lòng tải lại trang và kiểm tra."
+                );
+                return;
+            }
+
+            const shippingName =
+                $("#shippingName")?.value.trim() || "";
+
+            const shippingPhone =
+                $("#shippingPhone")?.value.trim() || "";
+
+            const shippingAddress =
+                $("#shippingAddress")?.value.trim() || "";
+
+            const paymentMethod = getSelectedMethod();
+
+            if (!shippingName) {
+                showAlert(
+                    "Vui lòng nhập họ và tên người nhận."
+                );
+
+                $("#shippingName")?.focus();
+                return;
+            }
+
+            if (
+                !shippingPhone ||
+                !/^[\d\s+\-().]{8,30}$/.test(shippingPhone)
+            ) {
+                showAlert(
+                    "Vui lòng nhập số điện thoại nhận hàng hợp lệ."
+                );
+
+                $("#shippingPhone")?.focus();
+                return;
+            }
+
+            if (!shippingAddress) {
+                showAlert(
+                    "Vui lòng nhập địa chỉ giao hàng."
+                );
+
+                $("#shippingAddress")?.focus();
+                return;
+            }
+
+            const submitBtn = $("#checkoutSubmitBtn");
+
+            if (!submitBtn) {
+                showAlert(
+                    "Không tìm thấy nút đặt hàng."
+                );
+                return;
+            }
+
+            isSubmitting = true;
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = "ĐANG TẠO ĐƠN HÀNG...";
+
+            let createdOrderId = null;
+            let finalAmount = calcTotals(cart).total;
+
+            try {
+                const payload = {
+                    shippingName,
+                    shippingPhone,
+                    shippingAddress,
+                    paymentMethod,
+
+                    items: cart.map((item) => ({
+                        productId: item.id,
+                        quantity: Number(item.quantity)
+                    }))
+                };
+
+                // 1. Tạo đơn hàng qua backend/SOAP.
+                const orderResult = await api(
+                    "/api/orders",
+                    {
+                        method: "POST",
+                        body: JSON.stringify(payload)
+                    }
+                );
+
+                const orderData = unwrapResult(orderResult);
+
+                const orderId =
+                    orderData.orderId ||
+                    orderData.order?.id ||
+                    orderData.id;
+
+                if (!orderId) {
+                    throw new Error(
+                        "Không nhận được mã đơn hàng từ máy chủ."
+                    );
+                }
+
+                createdOrderId = orderId;
+
+                finalAmount =
+                    orderData.totalAmount ??
+                    orderData.order?.total_amount ??
+                    finalAmount;
+
+                // 2. COD: hoàn tất đặt hàng.
+                if (paymentMethod === "cod") {
+                    clearCart();
+
+                    showResult({
+                        eyebrow: "ĐẶT HÀNG THÀNH CÔNG",
+                        title: "Cảm ơn bạn đã đặt hàng!",
+                        description:
+                            "Đặt hàng COD thành công! Bạn sẽ thanh toán tiền mặt khi nhận hàng.",
+                        orderId,
+                        method: "COD (Khi nhận hàng)",
+                        total: finalAmount
+                    });
+
+                    return;
+                }
+
+                // 3. MoMo: hiển thị QR cá nhân.
+                // Không gọi MoMo Sandbox.
+                // Không gọi mock-confirm.
+                // Không tự đánh dấu đã thanh toán.
+
+                clearCart();
+
+                showMoMoPayment({
+                    orderId,
+                    amount: finalAmount
+                });
+
+            } catch (error) {
+                console.error("CHECKOUT ERROR:", error);
+
+                // Nếu đơn MoMo đã được tạo nhưng có lỗi hiển thị,
+                // không tạo đơn lần thứ hai.
+                if (
+                    createdOrderId &&
+                    paymentMethod === "momo"
+                ) {
+                    clearCart();
+
+                    showResult({
+                        eyebrow: "CHỜ THANH TOÁN MOMO",
+                        title: "Đơn hàng đã được tạo",
+                        description:
+                            "Đơn hàng đã được tạo nhưng chưa hiển thị được mã QR. " +
+                            "Bạn có thể kiểm tra đơn hàng trong mục Đơn hàng của tôi.",
+                        orderId: createdOrderId,
+                        method: "Ví MoMo",
+                        total: finalAmount
+                    });
+
+                    return;
+                }
+
+                showAlert(
+                    error.message ||
+                    "Không thể tạo đơn hàng. Vui lòng thử lại."
+                );
+
+            } finally {
+                isSubmitting = false;
+
+                submitBtn.disabled = false;
+
+                updatePaymentUI();
+            }
+        }
+    );
+
+    /* =====================================================
+       CHẠY TRANG
+    ===================================================== */
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            initCheckout
+        );
+    } else {
+        initCheckout();
+    }
 })();

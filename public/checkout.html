@@ -49,23 +49,54 @@
     </section>
 
     <!-- Màn hình quét mã QR MoMo -->
-    <section id="co-momo" class="co-momo-panel" hidden>
-      <span class="co-momo-badge">VÍ ĐIỆN TỬ MOMO</span>
-      <h1>Quét mã QR để thanh toán</h1>
-      <p class="co-momo-order">Mã đơn: <strong id="co-momo-order-id">#—</strong></p>
-      <div id="co-momo-amount" class="co-momo-amount">0 ₫</div>
+    <!-- Màn hình quét mã QR MoMo cá nhân -->
+<section id="co-momo" class="co-momo-panel" hidden>
+    <span class="co-momo-badge">THANH TOÁN QUA MOMO</span>
 
-      <div class="co-momo-qr-box">
-        <img id="co-momo-qr-img" src="" alt="Mã QR thanh toán MoMo" />
-      </div>
+    <h1>Quét mã QR để thanh toán</h1>
 
-      <p class="co-momo-guide">
-        Mở ứng dụng <strong>MoMo</strong> trên điện thoại → chọn <strong>Quét Mã</strong> và hướng camera vào mã QR phía trên.
-      </p>
-      <p id="co-momo-timer" class="co-momo-timer">Mã QR hết hạn sau: 10:00</p>
+    <p class="co-momo-order">
+        Mã đơn hàng:
+        <strong id="co-momo-order-id">#—</strong>
+    </p>
 
-      <div id="co-momo-actions" class="co-momo-actions"></div>
-    </section>
+    <div id="co-momo-amount" class="co-momo-amount">0 ₫</div>
+
+    <div class="co-momo-qr-box">
+        <img
+            id="co-momo-qr-img"
+            src="/images/momo-receive-qr.jpg"
+            alt="Mã QR nhận tiền MoMo"
+        />
+    </div>
+
+    <div class="co-momo-guide">
+        <p><strong>Thông tin người nhận</strong></p>
+        <p>Ví: MoMo</p>
+        <p>Tên người nhận: <strong>HA ANH DUONG</strong></p>
+        <p>
+            Khi quét mã, vui lòng nhập đúng số tiền hiển thị phía trên.
+        </p>
+        <p>
+            Nội dung chuyển khoản:
+            <strong id="co-momo-transfer-content">—</strong>
+        </p>
+        <p class="co-momo-warning">
+            Vui lòng kiểm tra kỹ tên người nhận và số tiền trước khi chuyển.
+        </p>
+    </div>
+
+    <div id="co-momo-actions" class="co-momo-actions">
+        <a href="/?open=orders" class="co-btn-secondary">
+            XEM ĐƠN HÀNG CỦA TÔI
+        </a>
+    </div>
+
+    <p id="co-momo-timer" class="co-momo-pending">
+        Đơn hàng đang chờ xác nhận thanh toán. Vui lòng giữ lại biên lai
+        chuyển tiền để đối chiếu khi cần.
+    </p>
+</section>
 
     <!-- Hoàn tất (COD / MoMo thành công / Đã hủy / Lỗi tạo QR) -->
     <section id="co-result" class="co-success" hidden>
